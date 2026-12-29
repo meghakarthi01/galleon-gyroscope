@@ -83,8 +83,8 @@
             </div>
           </div>
           <div class="hud-card hud-timer">
-            <span><span class="hud-icon" aria-hidden="true">⌛</span> VOYAGE</span>
-            <strong id="hud-timer">00:00</strong>
+            <span><span class="hud-icon" aria-hidden="true">⌛</span> TIME LEFT</span>
+            <strong id="hud-timer" aria-label="Stage time remaining">02:00</strong>
           </div>
           <div class="hud-card hud-gyro">
             <span><span class="hud-icon" aria-hidden="true">⚙</span> GYROSCOPE</span>
@@ -115,6 +115,9 @@
             </button>
             <button id="restart-button" class="button button-secondary" type="button">
               <span aria-hidden="true">↻</span> Restart
+            </button>
+            <button id="menu-button" class="button button-secondary" type="button">
+              <span aria-hidden="true">⌂</span> Main menu
             </button>
           </div>
         </div>
@@ -254,21 +257,19 @@
         </section>
       </section>
 
-      <dialog id="tutorial-completion" class="level-complete-dialog" aria-labelledby="completion-title">
-        <div class="level-complete-card">
+      <dialog id="level-outcome" class="level-complete-dialog" aria-labelledby="outcome-title">
+        <div id="outcome-card" class="level-complete-card">
           <div class="success-emblem" aria-hidden="true">
             <span>✦</span><i>✧</i><b>✧</b>
           </div>
-          <p class="section-eyebrow">LEVEL 1 COMPLETE</p>
-          <h2 id="completion-title">Platform stabilized!</h2>
-          <p class="completion-copy">The gyroscope is aligned and the platform held steady. You are ready for the deeper wreck.</p>
-          <div class="completion-objectives">
-            <span>✓ Gyroscope aligned</span>
-            <span>✓ Platform stable for 3 seconds</span>
-          </div>
+          <p id="outcome-eyebrow" class="section-eyebrow">VOYAGE COMPLETE</p>
+          <h2 id="outcome-title">Platform stabilized!</h2>
+          <p id="outcome-copy" class="completion-copy">The gyroscope is aligned and the platform held steady.</p>
+          <div id="outcome-detail" class="completion-objectives"></div>
           <div class="completion-actions">
-            <button id="tutorial-retry" class="button button-secondary" type="button">Retry lesson</button>
-            <button id="tutorial-continue" class="button button-primary" type="button">Continue to Level 2</button>
+            <button id="outcome-restart" class="button button-secondary" type="button">Restart level</button>
+            <button id="outcome-menu" class="button button-secondary" type="button">Return to menu</button>
+            <button id="outcome-next" class="button button-primary" type="button">Continue</button>
           </div>
         </div>
       </dialog>
