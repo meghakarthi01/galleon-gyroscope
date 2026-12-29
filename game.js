@@ -614,6 +614,7 @@ function getBallastLaneAt(point) {
 }
 
 function shiftCannonBallast(laneIndex) {
+  if (state === "complete") return;
   if (laneIndex < 0 || laneIndex >= cannonBallast.positions.length) return;
   if (laneIndex === cannonBallast.laneIndex && !cannonBallast.isMoving) {
     message.textContent = `Ballast is already at ${cannonBallast.labels[laneIndex]}.`;
@@ -1393,7 +1394,7 @@ function getGimbalRingAt(point) {
 }
 
 function rotateGimbalRing(index, amount) {
-  if (isTutorialLevel() && index !== 0) return;
+  if (state === "complete" || (isTutorialLevel() && index !== 0)) return;
   selectGimbalRing(index, false);
   const ring = gimbalRings[index];
   const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
@@ -1989,6 +1990,7 @@ function gameLoop(time) {
 }
 
 function handleInput(event) {
+  if (state === "complete" && event.type !== "keyup" && event.type !== "blur") return;
   if (event.type === "click") {
     if (suppressNextClick) {
       suppressNextClick = false;
@@ -2201,7 +2203,7 @@ function interactWithGear(event) {
 }
 
 function selectLevel(levelId) {
-  if (!levels[levelId] || state === "playing") return;
+  if (!levels[levelId] || state === "playing" || state === "complete") return;
   selectedLevelId = levelId;
   resetMechanism(false);
   for (const button of levelSelector.querySelectorAll("[data-level]")) {
@@ -2237,6 +2239,12 @@ function setLevelSelectionDisabled(disabled) {
   }
 }
 
+function setMechanismControlsDisabled(disabled) {
+  for (const button of puzzleConsole.querySelectorAll("button")) {
+    button.disabled = disabled;
+  }
+}
+
 function initializeGame() {
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", restartGame);
@@ -2247,6 +2255,9 @@ function initializeGame() {
   levelSelector.addEventListener("click", handleInput);
   creditsButton.addEventListener("click", () => creditsDialog.showModal());
   closeCreditsButton.addEventListener("click", () => creditsDialog.close());
+  tutorialRetryButton.addEventListener("click", retryTutorial);
+  tutorialContinueButton.addEventListener("click", continueToNextLevel);
+  tutorialCompletionDialog.addEventListener("cancel", (event) => event.preventDefault());
   window.addEventListener("keydown", handleInput);
   window.addEventListener("keyup", handleInput);
   window.addEventListener("blur", handleInput);
