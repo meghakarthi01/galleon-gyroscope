@@ -124,6 +124,7 @@ const cannonBallast = {
   velocity: 0,
   mass: 1.6,
   isMoving: false,
+  feedbackTimer: 0,
 };
 const deckObstacles = [
   { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
@@ -185,6 +186,7 @@ function restartGame() {
   cannonBallast.targetPosition = 0;
   cannonBallast.velocity = 0;
   cannonBallast.isMoving = false;
+  cannonBallast.feedbackTimer = 0;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -303,6 +305,7 @@ function shiftCannonBallast(laneIndex) {
   cannonBallast.laneIndex = laneIndex;
   cannonBallast.targetPosition = cannonBallast.positions[laneIndex];
   cannonBallast.isMoving = true;
+  cannonBallast.feedbackTimer = 0;
   message.textContent = `Cannonball ballast shifting to ${cannonBallast.labels[laneIndex]}.`;
 }
 
@@ -501,6 +504,7 @@ function updateGimbal(delta) {
 }
 
 function updateCannonBallast(delta) {
+  cannonBallast.feedbackTimer = Math.max(0, cannonBallast.feedbackTimer - delta);
   if (!cannonBallast.isMoving) return;
   const acceleration = (
     (cannonBallast.targetPosition - cannonBallast.position) * 16
@@ -516,6 +520,7 @@ function updateCannonBallast(delta) {
     cannonBallast.position = cannonBallast.targetPosition;
     cannonBallast.velocity = 0;
     cannonBallast.isMoving = false;
+    cannonBallast.feedbackTimer = 1.2;
     message.textContent = `Cannonball ballast settled at ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
   }
 }
@@ -563,7 +568,7 @@ function updateTiltingPlatform(delta) {
 function updatePlatformIndicator(balance) {
   const changed = tiltPlatform.status !== balance;
   tiltPlatform.status = balance;
-  if (changed) {
+  if (changed && !cannonBallast.isMoving && cannonBallast.feedbackTimer === 0) {
     balanceBadge.dataset.balance = balance;
     platformStatusLabel.textContent = balance.toUpperCase();
   }
