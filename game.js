@@ -65,9 +65,36 @@ const puzzleGears = [
 ];
 const gimbalCenter = { x: width / 2, y: 218 };
 const gimbalRings = [
-  { name: "Outer", radiusX: 116, radiusY: 76, angle: -0.2, targetAngle: -0.2 },
-  { name: "Middle", radiusX: 86, radiusY: 110, angle: 0.45, targetAngle: 0.45 },
-  { name: "Inner", radiusX: 59, radiusY: 93, angle: -0.55, targetAngle: -0.55 },
+  {
+    name: "Outer",
+    radiusX: 116,
+    radiusY: 76,
+    angle: -0.2,
+    angularVelocity: 0,
+    precessionVelocity: 0,
+    inertia: 1.8,
+    friction: 2.1,
+  },
+  {
+    name: "Middle",
+    radiusX: 86,
+    radiusY: 110,
+    angle: 0.45,
+    angularVelocity: 0,
+    precessionVelocity: 0,
+    inertia: 1.2,
+    friction: 2.5,
+  },
+  {
+    name: "Inner",
+    radiusX: 59,
+    radiusY: 93,
+    angle: -0.55,
+    angularVelocity: 0,
+    precessionVelocity: 0,
+    inertia: 0.8,
+    friction: 2.9,
+  },
 ];
 const gimbalBall = { x: gimbalCenter.x, y: gimbalCenter.y };
 const deckObstacles = [
@@ -118,7 +145,9 @@ function restartGame() {
     gear.step = [1, 2, 3, 1][index];
   });
   gimbalRings.forEach((ring, index) => {
-    ring.targetAngle = [-0.2, 0.45, -0.55][index];
+    ring.angle = [-0.2, 0.45, -0.55][index];
+    ring.angularVelocity = 0;
+    ring.precessionVelocity = 0;
   });
   selectedRingIndex = 0;
   gimbalDrag = null;
@@ -347,14 +376,17 @@ function drawMetalGear(gear) {
 }
 
 function updateGimbal(delta) {
-  const smoothing = 1 - Math.exp(-delta * 9);
-  for (const ring of gimbalRings) {
-    const difference = Math.atan2(
-      Math.sin(ring.targetAngle - ring.angle),
-      Math.cos(ring.targetAngle - ring.angle),
-    );
-    ring.angle += difference * smoothing;
-  }
+  const ringSpins = gimbalRings.map((ring) => ring.angularVelocity);
+  const precessionResponse = 1 - Math.exp(-delta * 4);
+  gimbalRings.forEach((ring, index) => {
+    const nextSpin = ringSpins[(index + 1) % gimbalRings.length];
+    const previousSpin = ringSpins[(index + gimbalRings.length - 1) % gimbalRings.length];
+    const precessionTarget = (nextSpin - previousSpin) * 0.09;
+    ring.precessionVelocity += (precessionTarget - ring.precessionVelocity) * precessionResponse;
+    ring.precessionVelocity = Math.max(-0.65, Math.min(0.65, ring.precessionVelocity));
+    ring.angularVelocity *= Math.exp(-ring.friction * delta);
+    ring.angle += (ring.angularVelocity + ring.precessionVelocity) * delta;
+  });
 
   const targetX = gimbalCenter.x
     + Math.sin(gimbalRings[0].angle) * 11
@@ -529,8 +561,13 @@ function getGimbalRingAt(point) {
 
 function rotateGimbalRing(index, amount) {
   selectedRingIndex = index;
-  gimbalRings[index].targetAngle += amount;
-  message.textContent = `${gimbalRings[index].name} ring turning. Drag it or use Q / E to adjust.`;
+  const ring = gimbalRings[index];
+  const torqueImpulse = amount * 3.2;
+  ring.angularVelocity = Math.max(
+    -5,
+    Math.min(5, ring.angularVelocity + torqueImpulse / ring.inertia),
+  );
+  message.textContent = `${ring.name} ring spun. Its inertia carries the rotation.`;
 }
 
 function drawUnderwaterLighting(time) {
