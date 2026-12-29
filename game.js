@@ -1063,6 +1063,7 @@ function handleInput(event) {
   if (event.currentTarget !== canvas) return;
 
   if (event.type === "pointerdown") {
+    suppressNextClick = false;
     const point = getCanvasPoint(event);
     const ringIndex = getGimbalRingAt(point);
     if (ringIndex >= 0) {
@@ -1105,8 +1106,11 @@ function handleInput(event) {
   }
 
   if (event.type === "pointerup" || event.type === "pointercancel") {
-    suppressNextClick = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
+    const wasDragged = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
+    const draggedRingName = gimbalDrag ? gimbalRings[gimbalDrag.ringIndex].name : "";
+    suppressNextClick = wasDragged;
     gimbalDrag = null;
+    if (wasDragged) message.textContent = `${draggedRingName} ring repositioned.`;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
 }
