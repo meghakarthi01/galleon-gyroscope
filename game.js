@@ -12,6 +12,9 @@ const tutorialHeading = document.querySelector("#tutorial-heading");
 const tutorialInstruction = document.querySelector("#tutorial-instruction");
 const tutorialChecklist = document.querySelector(".tutorial-checklist");
 const mechanismGoal = document.querySelector("#mechanism-goal");
+const ringControlsCopy = document.querySelector("#ring-controls-copy");
+const goalSummary = document.querySelector("#goal-summary");
+const goalDetail = document.querySelector("#goal-detail");
 const puzzleConsole = document.querySelector(".puzzle-console");
 const gearControlBank = document.querySelector("[data-control-bank='gear-train']");
 const balanceBadge = document.querySelector(".balance-badge");
@@ -309,6 +312,15 @@ function updateLevelInterface() {
   mechanismGoal.textContent = isTutorial
     ? "Lesson goal: return the ballast to center, counter-rotate, and wait for STABLE."
     : "Goal: align all four gear markers at 0°.";
+  ringControlsCopy.textContent = isTutorial
+    ? "Outer ring only: click/drag or use ↺/↻ below"
+    : "Rings: click/drag · 1–3 + Q/E";
+  goalSummary.textContent = isTutorial
+    ? "Stabilize the training platform."
+    : "Align all four brass gear markers at 0°.";
+  goalDetail.textContent = isTutorial
+    ? "Center the ballast, counter-rotate, then wait for STABLE."
+    : "Rings drive the linked train; meshed gears reverse.";
   if (isTutorial) renderTutorialGuide();
 }
 
