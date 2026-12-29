@@ -254,7 +254,7 @@ function startGame() {
   } else if (isEngineRoomLevel()) {
     statusLabel.textContent = `ENGINE ROOM · ${puzzleGears.filter((gear) => gear.step === gear.targetStep).length}/4 GEARS`;
     message.textContent = "Align the four gear markers, center both ballast weights, and keep both platforms STABLE.";
-    controlHelp.textContent = "Turn any ring or gear to align the train. Center each platform's ballast; its own stability badge shows when it settles.";
+    controlHelp.textContent = "Turn any ring or brass gear. Primary ballast: click/drag or [ / ]; auxiliary: canvas or its PORT/CENTER/STARBOARD buttons. Watch both status cards.";
   } else {
     const aligned = updatePuzzleDisplay();
     puzzleSolved = aligned === puzzleGears.length;
@@ -285,8 +285,9 @@ function restartGame() {
 }
 
 function resetMechanism(announce = true) {
+  const startingGearSteps = isEngineRoomLevel() ? [1, 2, 1, 2] : [1, 3, 1, 3];
   puzzleGears.forEach((gear, index) => {
-    gear.step = [1, 3, 1, 3][index];
+    gear.step = startingGearSteps[index];
     gear.angle = gear.step * gearStepAngle;
   });
   gimbalRings.forEach((ring, index) => {
@@ -1210,7 +1211,10 @@ function updateEngineRoomObjectives(delta) {
   const auxiliaryCentered = auxiliaryBallast.laneIndex === 1 && !auxiliaryBallast.isMoving;
   const primaryStable = tiltPlatform.status === "stable" && primaryCentered;
   const auxiliaryStable = auxiliaryPlatform.status === "stable" && auxiliaryCentered;
-  const readyToHold = alignedGears === puzzleGears.length && primaryStable && auxiliaryStable;
+  const readyToHold = state === "playing"
+    && alignedGears === puzzleGears.length
+    && primaryStable
+    && auxiliaryStable;
   engineRoomStableTimer = readyToHold ? engineRoomStableTimer + delta : 0;
   const wasComplete = engineRoomComplete;
   engineRoomComplete = engineRoomStableTimer >= 1.5;
@@ -1218,10 +1222,12 @@ function updateEngineRoomObjectives(delta) {
     ? "ENGINE STABLE"
     : `GEARS ${alignedGears} / ${puzzleGears.length}`;
   engineGearStatus.textContent = `${alignedGears} / ${puzzleGears.length} ALIGNED`;
-  enginePrimaryStatus.textContent = primaryStable ? "STABLE · CENTERED" : tiltPlatform.status.toUpperCase();
+  enginePrimaryStatus.textContent = primaryStable
+    ? "STABLE · CENTERED"
+    : `${tiltPlatform.status.toUpperCase()}${primaryCentered ? "" : " · CENTER WEIGHT"}`;
   engineAuxiliaryStatus.textContent = auxiliaryStable
     ? "STABLE · CENTERED"
-    : auxiliaryPlatform.status.toUpperCase();
+    : `${auxiliaryPlatform.status.toUpperCase()}${auxiliaryCentered ? "" : " · CENTER WEIGHT"}`;
   enginePrimaryStatus.classList.toggle("is-stable", primaryStable);
   engineAuxiliaryStatus.classList.toggle("is-stable", auxiliaryStable);
 
@@ -1235,6 +1241,9 @@ function updateEngineRoomObjectives(delta) {
     engineRoomInstruction.textContent = "Engine room stabilized! All four gears align and both centered platforms have held steady.";
     statusLabel.textContent = "ENGINE ROOM STABLE";
     if (!wasComplete) message.textContent = "Both platforms are balanced and the linked gear train is aligned. The engine is stable!";
+  } else if (state !== "playing") {
+    engineRoomInstruction.textContent = "Begin the voyage to engage both platforms. Then align all four gears and center both ballast weights.";
+    statusLabel.textContent = `ENGINE ROOM · ${alignedGears}/4 GEARS`;
   } else if (alignedGears < puzzleGears.length) {
     engineRoomInstruction.textContent = `Align all four gear markers at 0° (${alignedGears} of 4 aligned). Then center both ballast weights.`;
     statusLabel.textContent = `ENGINE ROOM · ${alignedGears}/4 GEARS`;
@@ -2678,7 +2687,7 @@ function selectLevel(levelId) {
   controlHelp.textContent = isTutorialLevel()
     ? "Begin the lesson to follow the three balance steps. Only the Outer ring is needed here."
     : isEngineRoomLevel()
-      ? "Use all three rings and the gear controls. Center both ballast weights; each platform has its own stability readout."
+      ? "Turn any ring or gear. Primary ballast: [ / ] or drag; auxiliary: canvas or PORT/CENTER/STARBOARD. Watch both status cards."
     : "Select a ring or gear; the connected gear train follows its ratio and direction.";
   updatePuzzleDisplay();
 }
