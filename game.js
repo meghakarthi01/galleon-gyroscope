@@ -1250,16 +1250,14 @@ function triggerEngineRoomJolt() {
   );
   auxiliaryBallast.isMoving = true;
 
-  gearTrain.activeTimer = 0.8;
-  gearTrain.activeRingIndex = -1;
-  gearTrain.activeGearIndex = engineJoltDirection > 0 ? 0 : 2;
-  applyGearTrainDelta(engineJoltDirection * 0.9);
+  rotateGearTrainFromGear(0, engineJoltDirection);
 
   const direction = engineJoltDirection > 0 ? "STARBOARD" : "PORT";
   const outerAndInnerTurn = engineJoltDirection > 0 ? "counterclockwise ↺" : "clockwise ↻";
   const middleTurn = engineJoltDirection > 0 ? "clockwise ↻" : "counterclockwise ↺";
-  message.textContent = `Hull jolt to ${direction}! Ballasts slide and the linked gears kick. Counter-rotate Outer/Inner ${outerAndInnerTurn}, Middle ${middleTurn}, then recenter both weights to recover.`;
-  controlHelp.textContent = `Jolt to ${direction}: counter-rotate Outer/Inner ${outerAndInnerTurn} and Middle ${middleTurn}. Ballasts spring back to their selected sockets; watch both status cards settle.`;
+  const gearRecoveryTurn = engineJoltDirection > 0 ? "counterclockwise ↺" : "clockwise ↻";
+  message.textContent = `Hull jolt to ${direction}! Gear 1 kicks the connected train one notch. Counter-rotate Outer/Inner ${outerAndInnerTurn}, Middle ${middleTurn}, then use the live gear count to realign the train and recenter both weights.`;
+  controlHelp.textContent = `Jolt to ${direction}: counter-rotate Outer/Inner ${outerAndInnerTurn} and Middle ${middleTurn}. Gear 1 ${gearRecoveryTurn} reverses the kick; use the live count to correct any linked ring motion.`;
 }
 
 function updateEngineRoomObjectives(delta) {
