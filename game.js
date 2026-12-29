@@ -11,6 +11,11 @@ const tutorialProgress = document.querySelector("#tutorial-progress");
 const tutorialHeading = document.querySelector("#tutorial-heading");
 const tutorialInstruction = document.querySelector("#tutorial-instruction");
 const tutorialChecklist = document.querySelector(".tutorial-checklist");
+const tutorialGyroStatus = document.querySelector("#tutorial-gyro-status");
+const tutorialStabilityValue = document.querySelector("#tutorial-stability-value");
+const tutorialStabilityMeter = document.querySelector("#tutorial-stability-meter");
+const tutorialStabilityFill = document.querySelector("#tutorial-stability-fill");
+const tutorialCountdown = document.querySelector("#tutorial-countdown");
 const mechanismGoal = document.querySelector("#mechanism-goal");
 const ringControlsCopy = document.querySelector("#ring-controls-copy");
 const goalSummary = document.querySelector("#goal-summary");
@@ -31,6 +36,9 @@ const levelSelector = document.querySelector("#level-selector");
 const creditsButton = document.querySelector("#credits-button");
 const creditsDialog = document.querySelector("#credits-dialog");
 const closeCreditsButton = document.querySelector("#close-credits");
+const tutorialCompletionDialog = document.querySelector("#tutorial-completion");
+const tutorialRetryButton = document.querySelector("#tutorial-retry");
+const tutorialContinueButton = document.querySelector("#tutorial-continue");
 
 const width = canvas.width;
 const height = canvas.height;
@@ -181,6 +189,7 @@ let tutorialShiftStarted = false;
 let tutorialCountered = false;
 let tutorialStableTimer = 0;
 let tutorialCounterDirection = -1;
+const tutorialStabilityHoldDuration = 3;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
@@ -201,6 +210,7 @@ function resetGame() {
 }
 
 function startGame() {
+  if (state === "complete") return;
   const isTutorial = isTutorialLevel();
   if (isTutorial) resetMechanism(false);
   resetGame();
@@ -224,6 +234,7 @@ function startGame() {
   startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
+  setMechanismControlsDisabled(false);
   canvas.focus();
 }
 
@@ -242,7 +253,7 @@ function resetMechanism(announce = true) {
     gear.angle = gear.step * gearStepAngle;
   });
   gimbalRings.forEach((ring, index) => {
-    ring.angle = [-0.2, 0.45, -0.55][index];
+    ring.angle = isTutorialLevel() && index === 0 ? 0 : [-0.2, 0.45, -0.55][index];
     ring.angularVelocity = 0;
     ring.precessionVelocity = 0;
   });
@@ -269,6 +280,7 @@ function resetMechanism(announce = true) {
   tutorialShiftStarted = false;
   tutorialCountered = false;
   tutorialStableTimer = 0;
+  setMechanismControlsDisabled(false);
   updatePuzzleDisplay();
   renderTutorialGuide();
   hideMechanismTooltip();
@@ -317,16 +329,16 @@ function updateLevelInterface() {
     row.hidden = isTutorial && Number(row.dataset.ringRow) !== 0;
   }
   mechanismGoal.textContent = isTutorial
-    ? "Lesson goal: return the ballast to center, counter-rotate, and wait for STABLE."
+    ? "Lesson goal: align the Outer ring, center the ballast, and hold STABLE for 3 seconds."
     : "Goal: align all four gear markers at 0°.";
   ringControlsCopy.textContent = isTutorial
     ? "Outer ring only: click/drag or use ↺/↻ below"
     : "Rings: click/drag · 1–3 + Q/E";
   goalSummary.textContent = isTutorial
-    ? "Stabilize the training platform."
+    ? "Align the gyroscope and stabilize the training platform."
     : "Align all four brass gear markers at 0°.";
   goalDetail.textContent = isTutorial
-    ? "Center the ballast, counter-rotate, then wait for STABLE."
+    ? "Center the ballast, align the ring marker, then hold STABLE for 3 seconds."
     : "Rings drive the linked train; meshed gears reverse.";
   if (isTutorial) renderTutorialGuide();
 }
@@ -347,12 +359,12 @@ function renderTutorialGuide() {
       text: "Click or drag the ballast to the CENTER socket. Centering the weight removes most of the platform's tilt.",
     },
     3: {
-      title: "3. Counter-rotate and wait",
-      text: `The ring is drifting clockwise. Counter-rotate ${tutorialCounterDirection < 0 ? "counterclockwise with ↺ or Q" : "clockwise with ↻ or E"}, then wait for the badge to read STABLE.`,
+      title: "3. Align and stabilize",
+      text: `The ring is drifting clockwise. Counter-rotate ${tutorialCounterDirection < 0 ? "counterclockwise with ↺ or Q" : "clockwise with ↻ or E"} until its marker meets the target and the gyroscope reads ALIGNED. Then hold the platform STABLE for 3 seconds.`,
     },
     4: {
       title: "Lesson complete: platform stabilized",
-      text: "You centered the ballast, counter-rotated the gyroscope, and waited for the platform to settle. The same balance rule applies to the deeper wrecks.",
+      text: "You aligned the gyroscope and held the platform steady for the full countdown. The same balance rule applies to the deeper wrecks.",
     },
   };
   const lesson = instructions[tutorialStep];
@@ -372,6 +384,52 @@ function renderTutorialGuide() {
   scoreLabel.textContent = tutorialStep === 0
     ? "READY"
     : `${Math.min(tutorialStep, 3)} / 3`;
+  updateTutorialMetrics();
+}
+
+function getAngleDifference(target, current) {
+  return Math.atan2(Math.sin(target - current), Math.cos(target - current));
+}
+
+function isTutorialGyroscopeAligned() {
+  const outerRing = gimbalRings[0];
+  return tutorialStep === 3
+    && tutorialCountered
+    && Math.abs(getAngleDifference(0, outerRing.angle)) <= 0.14
+    && Math.abs(outerRing.angularVelocity) <= 0.24;
+}
+
+function updateTutorialMetrics() {
+  if (!isTutorialLevel()) return;
+  const stability = Math.round(Math.max(
+    0,
+    Math.min(100, (1 - Math.abs(tiltPlatform.angle) / tiltPlatform.limit) * 100),
+  ));
+  const aligned = tutorialStep === 4 || isTutorialGyroscopeAligned();
+  tutorialGyroStatus.textContent = aligned
+    ? "ALIGNED"
+    : tutorialStep === 3 && tutorialCountered
+      ? "ALIGNING…"
+      : tutorialStep < 3
+        ? "WAITING"
+        : "NEEDS COUNTER-TURN";
+  tutorialGyroStatus.classList.toggle("is-aligned", aligned);
+  tutorialStabilityValue.textContent = `${stability}%`;
+  tutorialStabilityMeter.setAttribute("aria-valuenow", String(stability));
+  tutorialStabilityFill.style.width = `${stability}%`;
+
+  if (tutorialStep === 4) {
+    tutorialCountdown.textContent = "Lesson complete · platform held stable.";
+  } else if (tutorialStep === 3 && aligned && tiltPlatform.status === "stable") {
+    const remaining = Math.max(0, tutorialStabilityHoldDuration - tutorialStableTimer);
+    tutorialCountdown.textContent = `Hold steady · ${remaining.toFixed(1)} seconds remaining`;
+  } else if (tutorialStep === 3 && aligned) {
+    tutorialCountdown.textContent = "Gyroscope aligned · settle the platform to start the countdown.";
+  } else if (tutorialStep === 3) {
+    tutorialCountdown.textContent = "Align the ring marker and steady the platform to start the countdown.";
+  } else {
+    tutorialCountdown.textContent = "Align the gyroscope to begin the stability hold.";
+  }
 }
 
 function setTutorialStep(step) {
@@ -397,7 +455,11 @@ function setTutorialStep(step) {
 }
 
 function updateTutorial(delta) {
-  if (!isTutorialLevel() || state !== "playing") return;
+  if (!isTutorialLevel()) return;
+  if (state !== "playing") {
+    updateTutorialMetrics();
+    return;
+  }
   if (tutorialStep === 1) {
     tutorialTimer += delta;
     if (!tutorialShiftStarted && tutorialTimer >= 1.1) {
@@ -412,11 +474,12 @@ function updateTutorial(delta) {
       setTutorialStep(3);
     }
   } else if (tutorialStep === 3) {
-    tutorialStableTimer = tutorialCountered && tiltPlatform.status === "stable"
+    tutorialStableTimer = isTutorialGyroscopeAligned() && tiltPlatform.status === "stable"
       ? tutorialStableTimer + delta
       : 0;
-    if (tutorialStableTimer >= 1) setTutorialStep(4);
+    if (tutorialStableTimer >= tutorialStabilityHoldDuration) completeTutorial();
   }
+  updateTutorialMetrics();
 }
 
 function registerTutorialCounterTurn(amount) {
@@ -427,9 +490,34 @@ function registerTutorialCounterTurn(amount) {
   ) {
     tutorialCountered = true;
     tutorialStableTimer = 0;
-    controlHelp.textContent = "Good counter-turn. Keep still and watch the platform settle to STABLE.";
-    message.textContent = "Counter-rotation applied. Wait for the platform to settle.";
+    controlHelp.textContent = "Good counter-turn. Let the ring marker return to its target, then hold the platform stable for 3 seconds.";
+    message.textContent = "Counter-rotation applied. Align the ring marker and let the platform settle.";
   }
+}
+
+function completeTutorial() {
+  setTutorialStep(4);
+  state = "complete";
+  setMechanismControlsDisabled(true);
+  if (!tutorialCompletionDialog.open) tutorialCompletionDialog.showModal();
+  tutorialRetryButton.focus();
+}
+
+function retryTutorial() {
+  if (tutorialCompletionDialog.open) tutorialCompletionDialog.close();
+  state = "ready";
+  resetMechanism(true);
+  startGame();
+}
+
+function continueToNextLevel() {
+  if (tutorialCompletionDialog.open) tutorialCompletionDialog.close();
+  state = "ready";
+  setLevelSelectionDisabled(false);
+  startButton.disabled = false;
+  setMechanismControlsDisabled(false);
+  selectLevel("graveyard");
+  startGame();
 }
 
 function updateGame(delta) {
@@ -807,6 +895,9 @@ function updateGimbal(delta) {
       Math.min(gimbalPhysics.maximumPrecessionSpeed, ring.precessionVelocity),
     );
     ring.angularVelocity *= Math.exp(-ring.friction * delta);
+    if (isTutorialLevel() && index === 0 && tutorialStep === 3 && tutorialCountered) {
+      ring.angularVelocity += getAngleDifference(0, ring.angle) * 2 * delta;
+    }
     ring.angle += (ring.angularVelocity + ring.precessionVelocity) * delta;
   });
   updateGearTrain(delta);
@@ -1244,6 +1335,7 @@ function drawGimbalMechanism() {
 
   const visibleRings = isTutorialLevel() ? [gimbalRings[0]] : gimbalRings;
   visibleRings.forEach(drawGimbalRing);
+  if (isTutorialLevel()) drawTutorialAlignmentGuide();
   context.strokeStyle = "#e2c36e";
   context.lineWidth = 4;
   context.beginPath();
@@ -1251,6 +1343,34 @@ function drawGimbalMechanism() {
   context.lineTo(gimbalBall.x, gimbalBall.y - 19);
   context.stroke();
   drawBallastWeight();
+}
+
+function drawTutorialAlignmentGuide() {
+  const ring = gimbalRings[0];
+  const targetX = gimbalCenter.x;
+  const targetY = gimbalCenter.y - ring.radiusY;
+  const markerX = gimbalCenter.x + Math.sin(ring.angle) * ring.radiusX;
+  const markerY = gimbalCenter.y - Math.cos(ring.angle) * ring.radiusY;
+  context.save();
+  context.setLineDash([3, 3]);
+  context.strokeStyle = "rgba(151, 221, 186, 0.9)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(targetX, targetY, 8, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+  context.fillStyle = "#a9e3b6";
+  context.font = "700 8px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("TARGET", targetX, targetY - 13);
+  context.fillStyle = "#ffe08a";
+  context.strokeStyle = "#392f1c";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(markerX, markerY, 5, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.restore();
 }
 
 function getGimbalRingAt(point) {

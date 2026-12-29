@@ -76,8 +76,32 @@
         <ol class="tutorial-checklist">
           <li data-tutorial-step="1">Observe the cannonball drift to port and the platform lean.</li>
           <li data-tutorial-step="2">Move the cannonball back to the center socket.</li>
-          <li data-tutorial-step="3">Counter-rotate the Outer ring and wait for STABLE.</li>
+          <li data-tutorial-step="3">Align the ring, then hold the platform STABLE for 3 seconds.</li>
         </ol>
+        <div class="tutorial-metrics">
+          <div class="tutorial-gyro-readout">
+            <span>GYROSCOPE ALIGNMENT</span>
+            <strong id="tutorial-gyro-status">WAITING</strong>
+          </div>
+          <div class="tutorial-stability">
+            <div class="tutorial-stability-heading">
+              <span>PLATFORM STABILITY</span>
+              <strong id="tutorial-stability-value">100%</strong>
+            </div>
+            <div
+              id="tutorial-stability-meter"
+              class="tutorial-stability-meter"
+              role="progressbar"
+              aria-label="Platform stability"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <span id="tutorial-stability-fill"></span>
+            </div>
+            <p id="tutorial-countdown">Align the gyroscope to begin the stability hold.</p>
+          </div>
+        </div>
       </section>
 
       <section class="puzzle-console" aria-labelledby="puzzle-console-title">
@@ -135,6 +159,25 @@
           </div>
         </div>
       </section>
+
+      <dialog id="tutorial-completion" class="level-complete-dialog" aria-labelledby="completion-title">
+        <div class="level-complete-card">
+          <div class="success-emblem" aria-hidden="true">
+            <span>✦</span><i>✧</i><b>✧</b>
+          </div>
+          <p class="section-eyebrow">LEVEL 1 COMPLETE</p>
+          <h2 id="completion-title">Platform stabilized!</h2>
+          <p class="completion-copy">The gyroscope is aligned and the platform held steady. You are ready for the deeper wreck.</p>
+          <div class="completion-objectives">
+            <span>✓ Gyroscope aligned</span>
+            <span>✓ Platform stable for 3 seconds</span>
+          </div>
+          <div class="completion-actions">
+            <button id="tutorial-retry" class="button button-secondary" type="button">Retry lesson</button>
+            <button id="tutorial-continue" class="button button-primary" type="button">Continue to Level 2</button>
+          </div>
+        </div>
+      </dialog>
 
       <section class="menu-tools" aria-label="Voyage options">
         <div class="level-picker">
