@@ -404,8 +404,9 @@ function updateGimbal(delta) {
   const targetY = gimbalCenter.y
     + Math.cos(gimbalRings[1].angle) * 9
     + Math.cos(gimbalRings[2].angle) * 6;
-  gimbalBall.x += (targetX - gimbalBall.x) * smoothing;
-  gimbalBall.y += (targetY - gimbalBall.y) * smoothing;
+  const ballastResponse = 1 - Math.exp(-delta * 7);
+  gimbalBall.x += (targetX - gimbalBall.x) * ballastResponse;
+  gimbalBall.y += (targetY - gimbalBall.y) * ballastResponse;
 }
 
 function drawGimbalRing(ring, index) {
