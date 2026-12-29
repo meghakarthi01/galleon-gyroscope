@@ -64,6 +64,12 @@ const puzzleGears = [
   { x: 706, y: 169, radius: 27, sprite: smallGearSprite, step: 1 },
 ];
 const gimbalCenter = { x: width / 2, y: 218 };
+const gimbalPhysics = {
+  driveTorque: 3.2,
+  precessionCoupling: 0.09,
+  maximumAngularSpeed: 5,
+  maximumPrecessionSpeed: 0.65,
+};
 const gimbalRings = [
   {
     name: "Outer",
@@ -378,12 +384,16 @@ function drawMetalGear(gear) {
 function updateGimbal(delta) {
   const ringSpins = gimbalRings.map((ring) => ring.angularVelocity);
   const precessionResponse = 1 - Math.exp(-delta * 4);
+  // Neighboring spin creates a damped visual precession without simulating full 3D torque.
   gimbalRings.forEach((ring, index) => {
     const nextSpin = ringSpins[(index + 1) % gimbalRings.length];
     const previousSpin = ringSpins[(index + gimbalRings.length - 1) % gimbalRings.length];
-    const precessionTarget = (nextSpin - previousSpin) * 0.09;
+    const precessionTarget = (nextSpin - previousSpin) * gimbalPhysics.precessionCoupling;
     ring.precessionVelocity += (precessionTarget - ring.precessionVelocity) * precessionResponse;
-    ring.precessionVelocity = Math.max(-0.65, Math.min(0.65, ring.precessionVelocity));
+    ring.precessionVelocity = Math.max(
+      -gimbalPhysics.maximumPrecessionSpeed,
+      Math.min(gimbalPhysics.maximumPrecessionSpeed, ring.precessionVelocity),
+    );
     ring.angularVelocity *= Math.exp(-ring.friction * delta);
     ring.angle += (ring.angularVelocity + ring.precessionVelocity) * delta;
   });
@@ -562,10 +572,13 @@ function getGimbalRingAt(point) {
 function rotateGimbalRing(index, amount) {
   selectedRingIndex = index;
   const ring = gimbalRings[index];
-  const torqueImpulse = amount * 3.2;
+  const torqueImpulse = amount * gimbalPhysics.driveTorque;
   ring.angularVelocity = Math.max(
-    -5,
-    Math.min(5, ring.angularVelocity + torqueImpulse / ring.inertia),
+    -gimbalPhysics.maximumAngularSpeed,
+    Math.min(
+      gimbalPhysics.maximumAngularSpeed,
+      ring.angularVelocity + torqueImpulse / ring.inertia,
+    ),
   );
   message.textContent = `${ring.name} ring spun. Its inertia carries the rotation.`;
 }
@@ -1127,7 +1140,15 @@ function handleInput(event) {
         Math.cos(pointerAngle - gimbalDrag.lastAngle),
       );
       if (Math.hypot(point.x - gimbalDrag.startX, point.y - gimbalDrag.startY) > 3) {
-        gimbalRings[gimbalDrag.ringIndex].targetAngle += deltaAngle;
+        const ring = gimbalRings[gimbalDrag.ringIndex];
+        ring.angle += deltaAngle;
+        ring.angularVelocity = Math.max(
+          -gimbalPhysics.maximumAngularSpeed,
+          Math.min(
+            gimbalPhysics.maximumAngularSpeed,
+            ring.angularVelocity + (deltaAngle * gimbalPhysics.driveTorque) / ring.inertia,
+          ),
+        );
         gimbalDrag.moved = true;
       }
       gimbalDrag.lastAngle = pointerAngle;
@@ -1168,12 +1189,6 @@ function interactWithGear(event) {
   if (!gear) {
     message.textContent = "Click one of the four brass gears to turn it.";
     return;
-  }
-
-  function rotateGimbalRing(index, amount) {
-    selectedRingIndex = index;
-    gimbalRings[index].targetAngle += amount;
-    message.textContent = `${gimbalRings[index].name} ring turning. Drag it or use Q / E to adjust.`;
   }
 
   gear.step = (gear.step + 1) % 4;
