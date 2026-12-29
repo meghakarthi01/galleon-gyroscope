@@ -704,7 +704,7 @@ function continueToNextLevel() {
 
 function resetMechanism(announce = true) {
   if (announce) playMechanismClick();
-  const startingGearSteps = isEngineRoomLevel() ? [1, 2, 1, 2] : [1, 3, 1, 3];
+  const startingGearSteps = isEngineRoomLevel() ? [1, 0, 1, 0] : [1, 3, 1, 3];
   puzzleGears.forEach((gear, index) => {
     gear.step = startingGearSteps[index];
     gear.angle = gear.step * gearStepAngle;
