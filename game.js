@@ -115,9 +115,9 @@ const gearTrain = {
   activeGearIndex: -1,
 };
 const ringGearCouplings = [
-  { ringIndex: 0, gearIndex: 0, ratio: 1, ratioLabel: "1:1", direction: -1, anchorAngle: 3.75, lastRingAngle: gimbalRings[0].angle },
-  { ringIndex: 1, gearIndex: 1, ratio: 1.5, ratioLabel: "3:2", direction: -1, anchorAngle: 3.4, lastRingAngle: gimbalRings[1].angle },
-  { ringIndex: 2, gearIndex: 2, ratio: 0.75, ratioLabel: "3:4", direction: -1, anchorAngle: 5.1, lastRingAngle: gimbalRings[2].angle },
+  { ringIndex: 0, gearIndex: 0, ratio: 1, ratioLabel: "1:1", direction: -1, anchorAngle: 3.75, labelX: 350, labelY: 190, lastRingAngle: gimbalRings[0].angle },
+  { ringIndex: 1, gearIndex: 1, ratio: 1.5, ratioLabel: "3:2", direction: -1, anchorAngle: 4, labelX: 408, labelY: 126, lastRingAngle: gimbalRings[1].angle },
+  { ringIndex: 2, gearIndex: 2, ratio: 0.75, ratioLabel: "3:4", direction: -1, anchorAngle: 5.1, labelX: 564, labelY: 151, lastRingAngle: gimbalRings[2].angle },
 ];
 const gimbalBall = { x: gimbalCenter.x, y: gimbalCenter.y };
 const tiltPlatform = {
@@ -510,6 +510,18 @@ function drawMetalGear(gear) {
   context.restore();
 }
 
+function drawRatioBadge(x, y, ratioLabel, active) {
+  context.shadowBlur = 0;
+  context.font = "700 8px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillStyle = active ? "rgba(36, 36, 27, 0.96)" : "rgba(13, 26, 28, 0.9)";
+  context.beginPath();
+  context.roundRect(x - 21, y - 7, 42, 13, 4);
+  context.fill();
+  context.fillStyle = active ? "#fff0a5" : "#dfc98f";
+  context.fillText(`${ratioLabel} ↺`, x, y + 2);
+}
+
 function drawGearConnections() {
   const trainIsActive = gearTrain.activeTimer > 0;
   context.save();
@@ -534,17 +546,7 @@ function drawGearConnections() {
     context.quadraticCurveTo(controlX, Math.min(anchorY, gear.y) - 13, gearX, gear.y);
     context.stroke();
 
-    const labelX = (anchorX + gearX) / 2;
-    const labelY = (anchorY + gear.y) / 2 - 9;
-    context.shadowBlur = 0;
-    context.font = "700 8px 'DM Sans', sans-serif";
-    context.textAlign = "center";
-    context.fillStyle = "rgba(13, 26, 28, 0.86)";
-    context.beginPath();
-    context.roundRect(labelX - 18, labelY - 7, 36, 12, 4);
-    context.fill();
-    context.fillStyle = isActive || isSelected ? "#ffe19a" : "#c2b18a";
-    context.fillText(`${coupling.ratioLabel} ↺`, labelX, labelY + 2);
+    drawRatioBadge(coupling.labelX, coupling.labelY, coupling.ratioLabel, isActive || isSelected);
   }
 
   for (let index = 0; index < puzzleGears.length - 1; index += 1) {
@@ -565,8 +567,23 @@ function drawGearConnections() {
     }
     context.lineTo(endX, second.y);
     context.stroke();
+    const ratioDivisor = getGreatestCommonDivisor(first.teeth, second.teeth);
+    const ratioLabel = `${first.teeth / ratioDivisor}:${second.teeth / ratioDivisor}`;
+    const labelY = endX - startX > 80 ? Math.min(first.y, second.y) - 20 : Math.max(first.y, second.y) + 43;
+    drawRatioBadge((first.x + second.x) / 2, labelY, ratioLabel, isActive);
   }
   context.restore();
+}
+
+function getGreatestCommonDivisor(first, second) {
+  let a = first;
+  let b = second;
+  while (b !== 0) {
+    const remainder = a % b;
+    a = b;
+    b = remainder;
+  }
+  return a;
 }
 
 function updateGimbal(delta) {
