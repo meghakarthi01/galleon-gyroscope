@@ -36,7 +36,7 @@
           >
             Your browser does not support the HTML canvas element.
           </canvas>
-          <div id="mechanism-tooltip" class="mechanism-tooltip" role="tooltip" hidden></div>
+          <div id="mechanism-tooltip" class="mechanism-tooltip" role="tooltip" aria-live="polite" hidden></div>
           <div class="canvas-badge" aria-hidden="true">
             <span class="status-dot"></span>
             <span id="game-status">WRECKED WATERS</span>
@@ -100,14 +100,14 @@
             <legend>Brass gear train</legend>
             <p class="control-hint">Turn a gear; meshed neighbors follow in the opposite direction.</p>
             <div id="gear-controls" class="gear-control-list">
-              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="-1" title="Turn Gear 1 counterclockwise; connected gears follow.">1 ↺</button>
-              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="1" title="Turn Gear 1 clockwise; connected gears follow.">1 ↻</button>
-              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="-1" title="Turn Gear 2 counterclockwise; connected gears follow.">2 ↺</button>
-              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="1" title="Turn Gear 2 clockwise; connected gears follow.">2 ↻</button>
-              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="-1" title="Turn Gear 3 counterclockwise; connected gears follow.">3 ↺</button>
-              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="1" title="Turn Gear 3 clockwise; connected gears follow.">3 ↻</button>
-              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="-1" title="Turn Gear 4 counterclockwise; connected gears follow.">4 ↺</button>
-              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="1" title="Turn Gear 4 clockwise; connected gears follow.">4 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="-1" aria-label="Turn Gear 1 counterclockwise" title="Turn Gear 1 counterclockwise; connected gears follow.">1 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="1" aria-label="Turn Gear 1 clockwise" title="Turn Gear 1 clockwise; connected gears follow.">1 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="-1" aria-label="Turn Gear 2 counterclockwise" title="Turn Gear 2 counterclockwise; connected gears follow.">2 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="1" aria-label="Turn Gear 2 clockwise" title="Turn Gear 2 clockwise; connected gears follow.">2 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="-1" aria-label="Turn Gear 3 counterclockwise" title="Turn Gear 3 counterclockwise; connected gears follow.">3 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="1" aria-label="Turn Gear 3 clockwise" title="Turn Gear 3 clockwise; connected gears follow.">3 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="-1" aria-label="Turn Gear 4 counterclockwise" title="Turn Gear 4 counterclockwise; connected gears follow.">4 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="1" aria-label="Turn Gear 4 clockwise" title="Turn Gear 4 clockwise; connected gears follow.">4 ↻</button>
             </div>
           </fieldset>
         </div>

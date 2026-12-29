@@ -233,7 +233,7 @@ function resetMechanism(announce = true) {
   suppressNextClick = false;
   ballastDrag = null;
   updatePuzzleDisplay();
-  mechanismTooltip.hidden = true;
+  hideMechanismTooltip();
   if (announce) {
     statusLabel.textContent = state === "playing"
       ? `UNDER WAY · ${levels[selectedLevelId].status}`
@@ -353,6 +353,7 @@ function shiftCannonBallast(laneIndex) {
   if (laneIndex < 0 || laneIndex >= cannonBallast.positions.length) return;
   if (laneIndex === cannonBallast.laneIndex && !cannonBallast.isMoving) {
     message.textContent = `Ballast is already at ${cannonBallast.labels[laneIndex]}.`;
+    controlHelp.textContent = `Ballast is already centered at ${cannonBallast.labels[laneIndex]}. Drag it or click another rail socket to rebalance the platform.`;
     return;
   }
   cannonBallast.laneIndex = laneIndex;
@@ -360,6 +361,7 @@ function shiftCannonBallast(laneIndex) {
   cannonBallast.isMoving = true;
   cannonBallast.feedbackTimer = 0;
   message.textContent = `Cannonball ballast shifting to ${cannonBallast.labels[laneIndex]}.`;
+  controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[laneIndex]}; watch the platform angle and balance indicator.`;
 }
 
 function cycleCannonBallast(direction) {
@@ -1704,7 +1706,7 @@ function handleInput(event) {
   }
 
   if (event.type === "pointerleave") {
-    if (!gimbalDrag && !ballastDrag) mechanismTooltip.hidden = true;
+    if (!gimbalDrag && !ballastDrag) hideMechanismTooltip();
     return;
   }
 
@@ -1799,8 +1801,10 @@ function handleInput(event) {
       );
     } else if (laneIndex >= 0) {
       showMechanismTooltip(point, "Cannonball ballast · click a socket or drag along the rail to shift the platform balance.");
+    } else if (point.x >= gimbalCenter.x - 125 && point.x <= gimbalCenter.x + 125 && point.y >= 330 && point.y <= 415) {
+      showMechanismTooltip(point, "Tilting platform · ring momentum and ballast change its angle. Use the balance badge to monitor stability.");
     } else {
-      mechanismTooltip.hidden = true;
+      hideMechanismTooltip();
     }
     return;
   }
@@ -1820,7 +1824,7 @@ function handleInput(event) {
       message.textContent = `Cannonball ballast moving to ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
       controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[cannonBallast.laneIndex]}; the platform will rebalance.`;
     }
-    if (!gimbalDrag && !ballastDrag) mechanismTooltip.hidden = true;
+    if (!gimbalDrag && !ballastDrag) hideMechanismTooltip();
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
 }
@@ -1830,6 +1834,12 @@ function showMechanismTooltip(point, text) {
   mechanismTooltip.style.left = `${Math.max(14, Math.min(86, (point.x / width) * 100))}%`;
   mechanismTooltip.style.top = `${Math.max(18, Math.min(82, (point.y / height) * 100))}%`;
   mechanismTooltip.hidden = false;
+  canvas.setAttribute("aria-describedby", "mechanism-tooltip");
+}
+
+function hideMechanismTooltip() {
+  mechanismTooltip.hidden = true;
+  canvas.removeAttribute("aria-describedby");
 }
 
 function getCanvasPoint(event) {
