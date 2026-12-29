@@ -15,7 +15,6 @@ let state = "ready";
 let distance = 0;
 let lastFrame = 0;
 let spawnTimer = 0;
-let animationFrame = 0;
 
 function resetGame() {
   ship.x = width / 2;
@@ -56,7 +55,7 @@ function spawnObstacle() {
   });
 }
 
-function update(delta) {
+function updateGame(delta) {
   if (keys.has("arrowleft") || keys.has("a")) ship.angle -= 2.5 * delta;
   if (keys.has("arrowright") || keys.has("d")) ship.angle += 2.5 * delta;
   if (keys.has("arrowup") || keys.has("w")) {
@@ -195,7 +194,7 @@ function drawOverlay(title, subtitle) {
   context.fillText(subtitle, width / 2, height / 2 + 36);
 }
 
-function draw(time) {
+function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
   obstacles.forEach(drawObstacle);
@@ -208,41 +207,55 @@ function draw(time) {
   }
 }
 
-function frame(time) {
+function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
-  if (state === "playing") update(delta);
-  draw(time);
-  animationFrame = requestAnimationFrame(frame);
+  if (state === "playing") updateGame(delta);
+  renderGame(time);
+  requestAnimationFrame(gameLoop);
 }
 
-function setTouchKey(key, pressed) {
-  if (pressed) keys.add(key);
-  else keys.delete(key);
+function handleInput(event) {
+  if (event.type === "keydown") {
+    const key = event.key.toLowerCase();
+    if (["arrowleft", "arrowright", "arrowup", " "].includes(key)) event.preventDefault();
+    keys.add(key);
+    if (key === " " && state !== "playing") startGame();
+    return;
+  }
+
+  if (event.type === "keyup") {
+    keys.delete(event.key.toLowerCase());
+    return;
+  }
+
+  if (event.type === "blur" || event.type === "pointerup" || event.type === "pointercancel") {
+    keys.clear();
+    return;
+  }
+
+  if (event.type === "pointerdown" && state === "playing") {
+    const bounds = canvas.getBoundingClientRect();
+    const relativeX = (event.clientX - bounds.left) / bounds.width;
+    const key = relativeX < 0.35 ? "arrowleft" : relativeX > 0.65 ? "arrowright" : "arrowup";
+    keys.add(key);
+    canvas.setPointerCapture(event.pointerId);
+  }
 }
 
-startButton.addEventListener("click", startGame);
-restartButton.addEventListener("click", startGame);
+function initializeGame() {
+  startButton.addEventListener("click", startGame);
+  restartButton.addEventListener("click", startGame);
+  window.addEventListener("keydown", handleInput);
+  window.addEventListener("keyup", handleInput);
+  window.addEventListener("blur", handleInput);
+  canvas.addEventListener("pointerdown", handleInput);
+  canvas.addEventListener("pointerup", handleInput);
+  canvas.addEventListener("pointercancel", handleInput);
 
-window.addEventListener("keydown", (event) => {
-  const key = event.key.toLowerCase();
-  if (["arrowleft", "arrowright", "arrowup", " "].includes(key)) event.preventDefault();
-  keys.add(key);
-  if (key === " " && state !== "playing") startGame();
-});
+  resetGame();
+  renderGame(0);
+  requestAnimationFrame(gameLoop);
+}
 
-window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
-window.addEventListener("blur", () => keys.clear());
-
-canvas.addEventListener("pointerdown", (event) => {
-  if (state !== "playing") return;
-  const bounds = canvas.getBoundingClientRect();
-  const relativeX = (event.clientX - bounds.left) / bounds.width;
-  setTouchKey(relativeX < 0.35 ? "arrowleft" : relativeX > 0.65 ? "arrowright" : "arrowup", true);
-  canvas.setPointerCapture(event.pointerId);
-});
-canvas.addEventListener("pointerup", () => keys.clear());
-canvas.addEventListener("pointercancel", () => keys.clear());
-
-draw(0);
-animationFrame = requestAnimationFrame(frame);
+initializeGame();
