@@ -63,8 +63,16 @@ const puzzleGears = [
   { x: 648, y: 168, radius: 37, sprite: largeGearSprite, step: 3 },
   { x: 706, y: 169, radius: 27, sprite: smallGearSprite, step: 1 },
 ];
+const gimbalCenter = { x: width / 2, y: 218 };
+const gimbalRings = [
+  { name: "Outer", radiusX: 116, radiusY: 76, angle: -0.2, targetAngle: -0.2 },
+  { name: "Middle", radiusX: 86, radiusY: 110, angle: 0.45, targetAngle: 0.45 },
+  { name: "Inner", radiusX: 59, radiusY: 93, angle: -0.55, targetAngle: -0.55 },
+];
+const gimbalBall = { x: gimbalCenter.x, y: gimbalCenter.y };
 const deckObstacles = [
   { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
+  { type: "rect", label: "gyroscope base", x: 425, y: 340, width: 110, height: 28 },
   { type: "circle", label: "cannon", x: 770, y: 370, radius: 48 },
   { type: "circle", label: "treasure chest", x: 850, y: 480, radius: 32 },
   { type: "circle", label: "ballast", x: 359, y: 502, radius: 44 },
@@ -74,6 +82,9 @@ let state = "ready";
 let lastFrame = 0;
 let selectedLevelId = "shoals";
 let collisionFeedbackTimer = 0;
+let selectedRingIndex = 0;
+let gimbalDrag = null;
+let suppressNextClick = false;
 
 function resetGame() {
   player.x = width / 2;
