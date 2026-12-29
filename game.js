@@ -525,10 +525,10 @@ function drawGearConnections() {
     const controlX = (anchorX + gearX) / 2;
     const isActive = trainIsActive && gearTrain.activeRingIndex === coupling.ringIndex;
     const isSelected = selectedRingIndex === coupling.ringIndex;
-    context.strokeStyle = isActive ? "#f5d477" : isSelected ? "rgba(227, 194, 117, 0.7)" : "rgba(187, 169, 117, 0.38)";
-    context.lineWidth = isActive ? 3 : 2;
-    context.shadowColor = isActive ? "#f5d477" : "transparent";
-    context.shadowBlur = isActive ? 12 : 0;
+    context.strokeStyle = isActive ? "#fff0a5" : isSelected ? "#e5bd68" : "rgba(211, 186, 128, 0.62)";
+    context.lineWidth = isActive ? 4 : isSelected ? 3 : 2.5;
+    context.shadowColor = isActive ? "#f5d477" : isSelected ? "#c9a751" : "transparent";
+    context.shadowBlur = isActive ? 14 : isSelected ? 5 : 0;
     context.beginPath();
     context.moveTo(anchorX, anchorY);
     context.quadraticCurveTo(controlX, Math.min(anchorY, gear.y) - 13, gearX, gear.y);
@@ -553,8 +553,8 @@ function drawGearConnections() {
     const startX = first.x + first.radius * 0.78;
     const endX = second.x - second.radius * 0.78;
     const isActive = trainIsActive;
-    context.strokeStyle = isActive ? "#edc66e" : "rgba(197, 171, 113, 0.28)";
-    context.lineWidth = isActive ? 3 : 2;
+    context.strokeStyle = isActive ? "#fff0a5" : "rgba(211, 186, 128, 0.52)";
+    context.lineWidth = isActive ? 4 : 2.5;
     context.shadowColor = isActive ? "#edc66e" : "transparent";
     context.shadowBlur = isActive ? 10 : 0;
     context.beginPath();
@@ -722,7 +722,12 @@ function updatePlatformIndicator(balance) {
   tiltPlatform.status = balance;
   balanceBadge.dataset.balance = balance;
   platformStatusLabel.textContent = balance.toUpperCase();
-  if (changed && !cannonBallast.isMoving && cannonBallast.feedbackTimer === 0) {
+  if (
+    changed
+    && !puzzleSolved
+    && !cannonBallast.isMoving
+    && cannonBallast.feedbackTimer === 0
+  ) {
     if (balance === "stable") message.textContent = "The wooden platform is stable; the ballast is centered.";
     else if (balance === "tilted") message.textContent = "The platform is tilted. Let the ballast settle or counter-rotate a ring.";
     else message.textContent = "Danger: the platform is unbalanced and nearing its tilt limit!";
@@ -1395,7 +1400,6 @@ function drawSunkenGalleon(time) {
   drawCannon(770, 371);
   drawBallast(359, 502, 0.9);
   drawBallast(604, 508, 0.68);
-  drawGearConnections();
   puzzleGears.forEach(drawMetalGear);
 
   context.fillStyle = "#193b35";
@@ -1508,6 +1512,7 @@ function renderGame(time) {
   drawSunkenGalleon(seconds);
   drawUnderwaterLighting(seconds);
   drawGimbalMechanism();
+  drawGearConnections();
   if (state === "ready") drawAncientGyroscopes(seconds);
   drawFloatingParticles(seconds);
   drawPlayer(seconds);
