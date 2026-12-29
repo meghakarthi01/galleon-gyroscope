@@ -4,7 +4,7 @@
   color-scheme: dark;
   font-family: "DM Sans", sans-serif;
   color: #e9f2f4;
-  background: #07131e;
+  background: #090e18;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -25,8 +25,9 @@ body {
   place-items: center;
   padding: 48px 24px;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(35, 83, 101, 0.24), transparent 58%),
-    #07131e;
+    radial-gradient(ellipse at 50% 0%, rgba(106, 73, 35, 0.14), transparent 48%),
+    radial-gradient(ellipse at 50% 100%, rgba(21, 65, 75, 0.18), transparent 58%),
+    #090e18;
 }
 
 button {
@@ -48,7 +49,7 @@ button {
 .eyebrow,
 .score-label {
   margin: 0;
-  color: #8da6ad;
+  color: #c09b60;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.2em;
@@ -56,32 +57,32 @@ button {
 
 h1 {
   margin: 8px 0 0;
-  color: #f1f5f2;
-  font-family: "Space Grotesk", sans-serif;
+  color: #f5ead0;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(29px, 5vw, 43px);
   font-weight: 600;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
 h1 span {
-  color: var(--gold);
+  color: #e6b85f;
 }
 
 .score-card {
   min-width: 104px;
   padding: 11px 15px 9px;
-  border: 1px solid rgba(147, 177, 182, 0.17);
+  border: 1px solid rgba(204, 169, 102, 0.2);
   border-radius: 9px;
-  background: rgba(15, 37, 49, 0.8);
+  background: rgba(31, 26, 22, 0.82);
   text-align: right;
 }
 
 .score-card strong {
   display: block;
   margin-top: 3px;
-  color: #f4d18c;
-  font-family: "Space Grotesk", sans-serif;
+  color: #e8bd70;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: 23px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -90,16 +91,16 @@ h1 span {
 
 .game-panel {
   overflow: hidden;
-  border: 1px solid rgba(145, 178, 181, 0.16);
+  border: 1px solid rgba(198, 155, 79, 0.27);
   border-radius: 15px;
-  background: var(--panel);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  background: #101a20;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.44), 0 0 0 5px rgba(172, 129, 59, 0.035);
 }
 
 .canvas-wrap {
   position: relative;
   overflow: hidden;
-  background: #0b3542;
+  background: #082c38;
 }
 
 canvas {
@@ -124,10 +125,10 @@ canvas:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border: 1px solid rgba(220, 237, 228, 0.16);
+  border: 1px solid rgba(231, 205, 150, 0.24);
   border-radius: 20px;
-  background: rgba(6, 25, 34, 0.52);
-  color: #d3e2dd;
+  background: rgba(20, 23, 24, 0.62);
+  color: #e4d7b6;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -149,12 +150,13 @@ canvas:focus-visible {
   justify-content: space-between;
   gap: 18px;
   padding: 13px 20px;
-  border-top: 1px solid rgba(145, 178, 181, 0.12);
+  border-top: 1px solid rgba(198, 155, 79, 0.14);
+  background: linear-gradient(110deg, #171b1c, #11191c);
 }
 
 .message {
   margin: 0;
-  color: #a9bdc1;
+  color: #c0b49a;
   font-size: 13px;
 }
 
@@ -184,23 +186,24 @@ canvas:focus-visible {
 }
 
 .button-primary {
-  color: #17212a;
-  background: var(--gold);
+  color: #21180d;
+  background: linear-gradient(135deg, #f1cf82, #c79443);
+  box-shadow: inset 0 1px rgba(255, 246, 211, 0.48), 0 4px 14px rgba(0, 0, 0, 0.24);
 }
 
 .button-primary:hover {
-  background: #ffd17d;
+  background: linear-gradient(135deg, #ffdc98, #daa74e);
 }
 
 .button-secondary {
-  border-color: rgba(170, 197, 197, 0.2);
-  color: #c1d0d0;
-  background: transparent;
+  border-color: rgba(202, 177, 129, 0.24);
+  color: #d2c4a4;
+  background: rgba(255, 255, 255, 0.025);
 }
 
 .button-secondary:hover {
-  border-color: rgba(170, 197, 197, 0.4);
-  background: rgba(170, 197, 197, 0.06);
+  border-color: rgba(202, 177, 129, 0.45);
+  background: rgba(202, 177, 129, 0.07);
 }
 
 .game-footer {
@@ -219,13 +222,13 @@ canvas:focus-visible {
 .controls-copy p,
 .goal-copy {
   margin: 0;
-  color: var(--muted);
+  color: #9c9b8e;
   font-size: 11px;
   line-height: 1.65;
 }
 
 .controls-copy strong {
-  color: #d0dcda;
+  color: #e0d4b8;
   font-size: 11px;
   font-weight: 600;
 }
@@ -236,9 +239,9 @@ canvas:focus-visible {
   height: 31px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid rgba(158, 187, 187, 0.16);
+  border: 1px solid rgba(202, 177, 129, 0.2);
   border-radius: 8px;
-  color: var(--gold);
+  color: #e1b866;
   font-size: 18px;
 }
 
@@ -252,7 +255,7 @@ canvas:focus-visible {
 }
 
 .goal-copy span {
-  color: #6f8992;
+  color: #7e8d8a;
 }
 
 @media (max-width: 600px) {

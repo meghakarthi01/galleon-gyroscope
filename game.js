@@ -85,15 +85,15 @@ function updateGame(delta) {
 
 function drawSea(time) {
   const gradient = context.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, "#174653");
-  gradient.addColorStop(0.52, "#0c3947");
-  gradient.addColorStop(1, "#082b3a");
+  gradient.addColorStop(0, "#1c4f58");
+  gradient.addColorStop(0.48, "#103a43");
+  gradient.addColorStop(1, "#081f2b");
   context.fillStyle = gradient;
   context.fillRect(0, 0, width, height);
 
   context.save();
-  context.globalAlpha = 0.11;
-  context.strokeStyle = "#b4d2c8";
+  context.globalAlpha = 0.075;
+  context.strokeStyle = "#c1d4c8";
   context.lineWidth = 1;
   for (let row = 0; row < 13; row += 1) {
     const y = ((row * 53 + time * 18) % (height + 60)) - 30;
@@ -108,10 +108,140 @@ function drawSea(time) {
   context.restore();
 
   const glow = context.createRadialGradient(width * 0.5, 0, 20, width * 0.5, 0, 410);
-  glow.addColorStop(0, "rgba(242, 189, 97, 0.13)");
-  glow.addColorStop(1, "rgba(242, 189, 97, 0)");
+  glow.addColorStop(0, "rgba(240, 197, 117, 0.2)");
+  glow.addColorStop(1, "rgba(240, 197, 117, 0)");
   context.fillStyle = glow;
   context.fillRect(0, 0, width, height);
+}
+
+function drawSunkenGalleon(time) {
+  context.save();
+
+  for (let ray = 0; ray < 4; ray += 1) {
+    const originX = 570 + ray * 90;
+    const drift = Math.sin(time * 0.18 + ray) * 18;
+    const beam = context.createLinearGradient(originX, 0, originX + drift, 430);
+    beam.addColorStop(0, "rgba(235, 206, 145, 0.12)");
+    beam.addColorStop(1, "rgba(145, 206, 194, 0)");
+    context.fillStyle = beam;
+    context.beginPath();
+    context.moveTo(originX - 18, 0);
+    context.lineTo(originX + 18, 0);
+    context.lineTo(originX + 105 + drift, 440);
+    context.lineTo(originX - 125 + drift, 440);
+    context.closePath();
+    context.fill();
+  }
+
+  const seabed = context.createLinearGradient(0, 405, 0, height);
+  seabed.addColorStop(0, "rgba(12, 39, 43, 0)");
+  seabed.addColorStop(1, "rgba(7, 23, 27, 0.88)");
+  context.fillStyle = seabed;
+  context.fillRect(0, 390, width, height - 390);
+
+  context.save();
+  context.translate(635, 370);
+  context.rotate(-0.08);
+
+  context.fillStyle = "rgba(21, 29, 29, 0.88)";
+  context.strokeStyle = "rgba(190, 151, 87, 0.5)";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-225, -6);
+  context.lineTo(198, -6);
+  context.lineTo(153, 55);
+  context.quadraticCurveTo(0, 82, -179, 47);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.strokeStyle = "rgba(183, 142, 79, 0.56)";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-172, 13);
+  context.quadraticCurveTo(-3, 35, 166, 14);
+  context.stroke();
+
+  context.strokeStyle = "rgba(192, 162, 107, 0.72)";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-103, 1);
+  context.lineTo(-94, -160);
+  context.lineTo(-99, -214);
+  context.moveTo(20, -1);
+  context.lineTo(29, -184);
+  context.lineTo(23, -235);
+  context.moveTo(121, -5);
+  context.lineTo(130, -120);
+  context.stroke();
+
+  context.strokeStyle = "rgba(190, 167, 120, 0.42)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-95, -139);
+  context.lineTo(24, -152);
+  context.lineTo(126, -95);
+  context.moveTo(-98, -82);
+  context.lineTo(28, -99);
+  context.moveTo(-92, -160);
+  context.lineTo(-165, -16);
+  context.moveTo(27, -181);
+  context.lineTo(177, -9);
+  context.stroke();
+
+  context.fillStyle = "rgba(107, 97, 74, 0.72)";
+  context.beginPath();
+  context.moveTo(-93, -151);
+  context.lineTo(-22, -142);
+  context.lineTo(-55, -78);
+  context.lineTo(-100, -87);
+  context.closePath();
+  context.moveTo(31, -170);
+  context.lineTo(89, -147);
+  context.lineTo(52, -90);
+  context.lineTo(28, -99);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "rgba(223, 183, 102, 0.75)";
+  for (const portholeX of [-135, -88, -41, 7, 55, 103]) {
+    context.beginPath();
+    context.arc(portholeX, 25, 4, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+
+  context.fillStyle = "rgba(22, 48, 43, 0.9)";
+  context.beginPath();
+  context.moveTo(177, 470);
+  context.quadraticCurveTo(192, 417, 180, 388);
+  context.quadraticCurveTo(215, 420, 207, 469);
+  context.quadraticCurveTo(231, 424, 221, 404);
+  context.quadraticCurveTo(253, 443, 240, 478);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "rgba(215, 172, 86, 0.72)";
+  context.fillRect(268, 442, 52, 33);
+  context.fillStyle = "rgba(92, 54, 29, 0.9)";
+  context.fillRect(264, 437, 60, 10);
+  context.strokeStyle = "rgba(250, 212, 129, 0.8)";
+  context.lineWidth = 2;
+  context.strokeRect(268, 442, 52, 33);
+  context.beginPath();
+  context.moveTo(294, 442);
+  context.lineTo(294, 475);
+  context.stroke();
+
+  context.fillStyle = "rgba(191, 226, 216, 0.28)";
+  for (let bubble = 0; bubble < 9; bubble += 1) {
+    const x = 740 + Math.sin(time * 0.3 + bubble * 1.7) * 24;
+    const y = height - ((time * 13 + bubble * 59) % 310);
+    context.beginPath();
+    context.arc(x, y, 2 + (bubble % 3), 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
 }
 
 function drawShip() {
@@ -177,31 +307,39 @@ function drawObstacle(obstacle) {
 }
 
 function drawOverlay(title, subtitle) {
-  context.fillStyle = "rgba(4, 20, 29, 0.35)";
-  context.fillRect(0, 0, width, height);
+  const panel = context.createLinearGradient(0, height * 0.28, 0, height * 0.64);
+  panel.addColorStop(0, "rgba(5, 17, 22, 0)");
+  panel.addColorStop(0.48, "rgba(5, 17, 22, 0.46)");
+  panel.addColorStop(1, "rgba(5, 17, 22, 0)");
+  context.fillStyle = panel;
+  context.fillRect(0, height * 0.25, width, height * 0.42);
   context.textAlign = "center";
-  context.fillStyle = "#f1d08c";
-  context.font = "600 13px 'DM Sans', sans-serif";
-  context.letterSpacing = "4px";
-  context.fillText("THE OPEN SEA AWAITS", width / 2, height / 2 - 43);
-  context.fillStyle = "#f5f1e7";
-  context.font = "600 39px 'Space Grotesk', sans-serif";
+  context.shadowColor = "rgba(0, 0, 0, 0.55)";
+  context.shadowBlur = 12;
+  context.fillStyle = "#e7c783";
+  context.font = "600 13px Georgia, serif";
+  context.letterSpacing = "3px";
+  context.fillText("✦  THE LOST FLEET  ✦", width / 2, height / 2 - 43);
+  context.fillStyle = "#f7efdb";
+  context.font = "600 38px Georgia, serif";
   context.letterSpacing = "-1px";
   context.fillText(title, width / 2, height / 2 + 5);
-  context.fillStyle = "rgba(231, 240, 233, 0.8)";
-  context.font = "400 14px 'DM Sans', sans-serif";
+  context.fillStyle = "rgba(235, 230, 214, 0.88)";
+  context.font = "400 14px Georgia, serif";
   context.letterSpacing = "0px";
   context.fillText(subtitle, width / 2, height / 2 + 36);
+  context.shadowBlur = 0;
 }
 
 function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
+  if (state !== "playing") drawSunkenGalleon(seconds);
   obstacles.forEach(drawObstacle);
   drawShip();
 
   if (state === "ready") {
-    drawOverlay("Galleon Gyroscope", "Press “Set sail” to begin your voyage");
+    drawOverlay("The deep remembers", "A lost galleon waits below. Begin your voyage.");
   } else if (state === "over") {
     drawOverlay("Voyage ended", "Restart and see if you can sail a little farther");
   }
