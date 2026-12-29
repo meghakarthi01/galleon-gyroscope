@@ -261,6 +261,10 @@ canvas:focus-visible {
   gap: 12px;
 }
 
+.puzzle-console.is-tutorial .puzzle-console-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .control-bank {
   min-width: 0;
   margin: 0;
