@@ -106,7 +106,7 @@ function startGame() {
     : `UNDER WAY · ${levels[selectedLevelId].status}`;
   message.textContent = aligned === puzzleGears.length
     ? "The gyroscope hums to life. The galleon stirs!"
-    : "Explore with arrow keys or WASD. Click a brass gear to turn it.";
+    : "Move with arrows/WASD. Click or drag a gimbal ring; use 1–3 and Q/E.";
   startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
@@ -117,6 +117,12 @@ function restartGame() {
   puzzleGears.forEach((gear, index) => {
     gear.step = [1, 2, 3, 1][index];
   });
+  gimbalRings.forEach((ring, index) => {
+    ring.targetAngle = [-0.2, 0.45, -0.55][index];
+  });
+  selectedRingIndex = 0;
+  gimbalDrag = null;
+  suppressNextClick = false;
   updatePuzzleDisplay();
   startButton.disabled = false;
   setLevelSelectionDisabled(false);
@@ -338,6 +344,193 @@ function drawMetalGear(gear) {
   context.rotate(gear.step * Math.PI / 2);
   context.drawImage(gear.sprite, -gear.radius, -gear.radius, gear.radius * 2, gear.radius * 2);
   context.restore();
+}
+
+function updateGimbal(delta) {
+  const smoothing = 1 - Math.exp(-delta * 9);
+  for (const ring of gimbalRings) {
+    const difference = Math.atan2(
+      Math.sin(ring.targetAngle - ring.angle),
+      Math.cos(ring.targetAngle - ring.angle),
+    );
+    ring.angle += difference * smoothing;
+  }
+
+  const targetX = gimbalCenter.x
+    + Math.sin(gimbalRings[0].angle) * 11
+    + Math.sin(gimbalRings[1].angle) * 7;
+  const targetY = gimbalCenter.y
+    + Math.cos(gimbalRings[1].angle) * 9
+    + Math.cos(gimbalRings[2].angle) * 6;
+  gimbalBall.x += (targetX - gimbalBall.x) * smoothing;
+  gimbalBall.y += (targetY - gimbalBall.y) * smoothing;
+}
+
+function drawGimbalRing(ring, index) {
+  context.save();
+  context.translate(gimbalCenter.x, gimbalCenter.y);
+  context.rotate(ring.angle);
+  context.lineCap = "round";
+  context.strokeStyle = "#26332f";
+  context.lineWidth = 17;
+  context.beginPath();
+  context.ellipse(0, 0, ring.radiusX, ring.radiusY, 0, 0, Math.PI * 2);
+  context.stroke();
+
+  const metal = context.createLinearGradient(-ring.radiusX, -ring.radiusY, ring.radiusX, ring.radiusY);
+  metal.addColorStop(0, index === selectedRingIndex ? "#f0d17b" : "#b9a36a");
+  metal.addColorStop(0.48, "#687a72");
+  metal.addColorStop(1, "#3d504c");
+  context.strokeStyle = metal;
+  context.lineWidth = 10;
+  context.beginPath();
+  context.ellipse(0, 0, ring.radiusX, ring.radiusY, 0, 0, Math.PI * 2);
+  context.stroke();
+
+  context.strokeStyle = index === selectedRingIndex ? "rgba(255, 238, 164, 0.9)" : "rgba(202, 220, 193, 0.62)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.ellipse(0, 0, ring.radiusX - 7, ring.radiusY - 7, 0, -0.75, 0.75);
+  context.stroke();
+
+  for (let bolt = 0; bolt < 12; bolt += 1) {
+    const angle = (bolt / 12) * Math.PI * 2;
+    const boltX = Math.cos(angle) * ring.radiusX;
+    const boltY = Math.sin(angle) * ring.radiusY;
+    context.fillStyle = "#d9c17b";
+    context.strokeStyle = "#29332f";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(boltX, boltY, 3.2, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawBallastWeight() {
+  const ball = context.createRadialGradient(
+    gimbalBall.x - 7,
+    gimbalBall.y - 9,
+    2,
+    gimbalBall.x,
+    gimbalBall.y,
+    26,
+  );
+  ball.addColorStop(0, "#e9d596");
+  ball.addColorStop(0.3, "#9d8754");
+  ball.addColorStop(1, "#34413d");
+  context.fillStyle = "#25312e";
+  context.beginPath();
+  context.arc(gimbalBall.x, gimbalBall.y, 27, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = ball;
+  context.beginPath();
+  context.arc(gimbalBall.x, gimbalBall.y, 22, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#e3c673";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(gimbalBall.x, gimbalBall.y, 14, 0, Math.PI * 2);
+  context.stroke();
+  context.fillStyle = "rgba(246, 232, 183, 0.8)";
+  context.fillRect(gimbalBall.x - 8, gimbalBall.y - 10, 5, 3);
+}
+
+function drawGimbalMechanism() {
+  const baseY = 337;
+  context.save();
+  context.fillStyle = "rgba(12, 19, 19, 0.48)";
+  context.beginPath();
+  context.ellipse(gimbalCenter.x, 356, 92, 12, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#35423d";
+  context.strokeStyle = "#222b28";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(gimbalCenter.x - 16, 286);
+  context.lineTo(gimbalCenter.x - 30, baseY);
+  context.lineTo(gimbalCenter.x + 30, baseY);
+  context.lineTo(gimbalCenter.x + 16, 286);
+  context.closePath();
+  context.fill();
+  context.stroke();
+  context.strokeStyle = "#c5a65f";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(gimbalCenter.x - 18, 296);
+  context.lineTo(gimbalCenter.x - 25, baseY - 3);
+  context.moveTo(gimbalCenter.x + 18, 296);
+  context.lineTo(gimbalCenter.x + 25, baseY - 3);
+  context.stroke();
+
+  context.fillStyle = "#263431";
+  context.strokeStyle = "#d0ad62";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.roundRect(gimbalCenter.x - 61, baseY - 2, 122, 34, 7);
+  context.fill();
+  context.stroke();
+  context.fillStyle = "#d5b568";
+  for (const boltX of [-48, 48]) {
+    context.beginPath();
+    context.arc(gimbalCenter.x + boltX, baseY + 15, 4, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  drawMetalGear({
+    x: gimbalCenter.x - 39,
+    y: baseY + 8,
+    radius: 16,
+    sprite: smallGearSprite,
+    step: gimbalRings[0].angle / (Math.PI / 2),
+  });
+  drawMetalGear({
+    x: gimbalCenter.x + 39,
+    y: baseY + 8,
+    radius: 16,
+    sprite: smallGearSprite,
+    step: -gimbalRings[1].angle / (Math.PI / 2),
+  });
+  context.fillStyle = "#e4d7b6";
+  context.font = "600 8px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText(`${gimbalRings[selectedRingIndex].name.toUpperCase()} RING`, gimbalCenter.x, baseY + 26);
+  context.restore();
+
+  gimbalRings.forEach(drawGimbalRing);
+  context.strokeStyle = "#e2c36e";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(gimbalCenter.x, gimbalCenter.y - 28);
+  context.lineTo(gimbalBall.x, gimbalBall.y - 19);
+  context.stroke();
+  drawBallastWeight();
+}
+
+function getGimbalRingAt(point) {
+  let nearestRing = -1;
+  let nearestDistance = Infinity;
+  gimbalRings.forEach((ring, index) => {
+    const dx = point.x - gimbalCenter.x;
+    const dy = point.y - gimbalCenter.y;
+    const localX = dx * Math.cos(ring.angle) + dy * Math.sin(ring.angle);
+    const localY = -dx * Math.sin(ring.angle) + dy * Math.cos(ring.angle);
+    const normalizedRadius = Math.hypot(localX / ring.radiusX, localY / ring.radiusY);
+    const ringDistance = Math.abs(normalizedRadius - 1);
+    if (ringDistance < 0.16 && ringDistance < nearestDistance) {
+      nearestRing = index;
+      nearestDistance = ringDistance;
+    }
+  });
+  return nearestRing;
+}
+
+function rotateGimbalRing(index, amount) {
+  selectedRingIndex = index;
+  gimbalRings[index].targetAngle += amount;
+  message.textContent = `${gimbalRings[index].name} ring turning. Drag it or use Q / E to adjust.`;
 }
 
 function drawUnderwaterLighting(time) {
@@ -804,48 +997,21 @@ function drawPlayer(time) {
   context.restore();
 }
 
-function drawOverlay(title, subtitle) {
-  const panel = context.createLinearGradient(0, height * 0.28, 0, height * 0.64);
-  panel.addColorStop(0, "rgba(5, 17, 22, 0)");
-  panel.addColorStop(0.48, "rgba(5, 17, 22, 0.46)");
-  panel.addColorStop(1, "rgba(5, 17, 22, 0)");
-  context.fillStyle = panel;
-  context.fillRect(0, height * 0.25, width, height * 0.42);
-  context.textAlign = "center";
-  context.shadowColor = "rgba(0, 0, 0, 0.55)";
-  context.shadowBlur = 12;
-  context.fillStyle = "#e7c783";
-  context.font = "600 13px Georgia, serif";
-  context.letterSpacing = "3px";
-  context.fillText("✦  THE LOST FLEET  ✦", width / 2, height / 2 - 43);
-  context.fillStyle = "#f7efdb";
-  context.font = "600 38px Georgia, serif";
-  context.letterSpacing = "-1px";
-  context.fillText(title, width / 2, height / 2 + 5);
-  context.fillStyle = "rgba(235, 230, 214, 0.88)";
-  context.font = "400 14px Georgia, serif";
-  context.letterSpacing = "0px";
-  context.fillText(subtitle, width / 2, height / 2 + 36);
-  context.shadowBlur = 0;
-}
-
 function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
   drawSunkenGalleon(seconds);
   drawUnderwaterLighting(seconds);
+  drawGimbalMechanism();
   if (state === "ready") drawAncientGyroscopes(seconds);
   drawFloatingParticles(seconds);
   drawPlayer(seconds);
-
-  if (state === "ready") {
-    drawOverlay("The deep remembers", "Explore the deck and click the brass gears.");
-  }
 }
 
 function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
+  updateGimbal(delta);
   if (state === "playing") updateGame(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
@@ -853,11 +1019,18 @@ function gameLoop(time) {
 
 function handleInput(event) {
   if (event.type === "click") {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
     const levelButton = event.target.closest("[data-level]");
     if (levelButton && levelSelector.contains(levelButton)) {
       selectLevel(levelButton.dataset.level);
     } else if (event.currentTarget === canvas) {
-      interactWithGear(event);
+      const point = getCanvasPoint(event);
+      const ringIndex = getGimbalRingAt(point);
+      if (ringIndex >= 0) rotateGimbalRing(ringIndex, Math.PI / 4);
+      else interactWithGear(event);
     }
     return;
   }
@@ -865,9 +1038,15 @@ function handleInput(event) {
   if (event.type === "keydown") {
     const key = event.key.toLowerCase();
     const movementKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"];
-    if (movementKeys.includes(key) || key === " ") event.preventDefault();
+    if (movementKeys.includes(key) || key === " " || ["q", "e"].includes(key)) event.preventDefault();
+    if (creditsDialog.open) return;
     if (movementKeys.includes(key)) keys.add(key);
     if (key === " " && state !== "playing") startGame();
+    if (["1", "2", "3"].includes(key)) {
+      selectedRingIndex = Number(key) - 1;
+      message.textContent = `${gimbalRings[selectedRingIndex].name} ring selected. Press Q or E to turn it.`;
+    }
+    if (key === "q" || key === "e") rotateGimbalRing(selectedRingIndex, key === "e" ? Math.PI / 4 : -Math.PI / 4);
     return;
   }
 
@@ -881,11 +1060,54 @@ function handleInput(event) {
     return;
   }
 
-  if (event.type === "pointermove" && event.currentTarget === canvas) {
+  if (event.currentTarget !== canvas) return;
+
+  if (event.type === "pointerdown") {
     const point = getCanvasPoint(event);
-    canvas.style.cursor = puzzleGears.some(
+    const ringIndex = getGimbalRingAt(point);
+    if (ringIndex >= 0) {
+      selectedRingIndex = ringIndex;
+      gimbalDrag = {
+        ringIndex,
+        lastAngle: Math.atan2(point.y - gimbalCenter.y, point.x - gimbalCenter.x),
+        startX: point.x,
+        startY: point.y,
+        moved: false,
+      };
+      canvas.setPointerCapture(event.pointerId);
+      message.textContent = `Dragging the ${gimbalRings[ringIndex].name.toLowerCase()} ring.`;
+    }
+    return;
+  }
+
+  if (event.type === "pointermove") {
+    const point = getCanvasPoint(event);
+    if (gimbalDrag) {
+      const pointerAngle = Math.atan2(point.y - gimbalCenter.y, point.x - gimbalCenter.x);
+      const deltaAngle = Math.atan2(
+        Math.sin(pointerAngle - gimbalDrag.lastAngle),
+        Math.cos(pointerAngle - gimbalDrag.lastAngle),
+      );
+      if (Math.hypot(point.x - gimbalDrag.startX, point.y - gimbalDrag.startY) > 3) {
+        gimbalRings[gimbalDrag.ringIndex].targetAngle += deltaAngle;
+        gimbalDrag.moved = true;
+      }
+      gimbalDrag.lastAngle = pointerAngle;
+      return;
+    }
+
+    const overRing = getGimbalRingAt(point) >= 0;
+    const overGear = puzzleGears.some(
       (gear) => Math.hypot(point.x - gear.x, point.y - gear.y) <= gear.radius + 8,
-    ) ? "pointer" : "default";
+    );
+    canvas.style.cursor = overRing || overGear ? "grab" : "default";
+    return;
+  }
+
+  if (event.type === "pointerup" || event.type === "pointercancel") {
+    suppressNextClick = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
+    gimbalDrag = null;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
 }
 
@@ -905,6 +1127,12 @@ function interactWithGear(event) {
   if (!gear) {
     message.textContent = "Click one of the four brass gears to turn it.";
     return;
+  }
+
+  function rotateGimbalRing(index, amount) {
+    selectedRingIndex = index;
+    gimbalRings[index].targetAngle += amount;
+    message.textContent = `${gimbalRings[index].name} ring turning. Drag it or use Q / E to adjust.`;
   }
 
   gear.step = (gear.step + 1) % 4;
@@ -930,7 +1158,7 @@ function selectLevel(levelId) {
     button.setAttribute("aria-pressed", String(isSelected));
   }
   statusLabel.textContent = levels[levelId].status;
-  message.textContent = `${levels[levelId].intro} Click any gear to turn it.`;
+  message.textContent = `${levels[levelId].intro} Click or drag the gimbal rings.`;
   updatePuzzleDisplay();
 }
 
@@ -956,7 +1184,10 @@ function initializeGame() {
   window.addEventListener("keyup", handleInput);
   window.addEventListener("blur", handleInput);
   canvas.addEventListener("click", handleInput);
+  canvas.addEventListener("pointerdown", handleInput);
   canvas.addEventListener("pointermove", handleInput);
+  canvas.addEventListener("pointerup", handleInput);
+  canvas.addEventListener("pointercancel", handleInput);
 
   resetGame();
   selectLevel(selectedLevelId);
