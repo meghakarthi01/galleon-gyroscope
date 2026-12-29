@@ -76,6 +76,17 @@ const engineBallastControls = document.querySelector("#engine-ballast-controls")
 
 const width = canvas.width;
 const height = canvas.height;
+
+function resizeCanvas() {
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+}
 const levels = {
   shoals: {
     name: "Sunken Shoals",
@@ -3393,6 +3404,8 @@ function setMechanismControlsDisabled(disabled) {
 }
 
 function initializeGame() {
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas, { passive: true });
   updateAudioControl();
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", restartGame);
