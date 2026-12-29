@@ -60,11 +60,12 @@ const particles = Array.from({ length: 48 }, (_, index) => ({
 const bubbleSprite = createBubbleSprite();
 const largeGearSprite = createGearSprite(128, 12);
 const smallGearSprite = createGearSprite(96, 10);
+const gearStepAngle = Math.PI / 2;
 const puzzleGears = [
-  { x: 307, y: 168, radius: 37, sprite: largeGearSprite, step: 1 },
-  { x: 365, y: 169, radius: 27, sprite: smallGearSprite, step: 2 },
-  { x: 648, y: 168, radius: 37, sprite: largeGearSprite, step: 3 },
-  { x: 706, y: 169, radius: 27, sprite: smallGearSprite, step: 1 },
+  { x: 307, y: 168, radius: 37, teeth: 12, sprite: largeGearSprite, step: 1, angle: gearStepAngle, targetStep: 0 },
+  { x: 365, y: 169, radius: 27, teeth: 9, sprite: smallGearSprite, step: 3, angle: 3 * gearStepAngle, targetStep: 0 },
+  { x: 648, y: 168, radius: 37, teeth: 12, sprite: largeGearSprite, step: 1, angle: gearStepAngle, targetStep: 0 },
+  { x: 706, y: 169, radius: 27, teeth: 9, sprite: smallGearSprite, step: 3, angle: 3 * gearStepAngle, targetStep: 0 },
 ];
 const gimbalCenter = { x: width / 2, y: 218 };
 const gimbalPhysics = {
@@ -105,6 +106,19 @@ const gimbalRings = [
     friction: 2.9,
   },
 ];
+const gearTrain = {
+  angle: puzzleGears[0].step * gearStepAngle,
+  referenceAngle: puzzleGears[0].step * gearStepAngle,
+  referenceGearAngles: puzzleGears.map((gear) => gear.step * gearStepAngle),
+  activeTimer: 0,
+  activeRingIndex: -1,
+  activeGearIndex: -1,
+};
+const ringGearCouplings = [
+  { ringIndex: 0, gearIndex: 0, ratio: 1, ratioLabel: "1:1", direction: -1, anchorAngle: 3.75, lastRingAngle: gimbalRings[0].angle },
+  { ringIndex: 1, gearIndex: 1, ratio: 1.5, ratioLabel: "3:2", direction: -1, anchorAngle: 3.4, lastRingAngle: gimbalRings[1].angle },
+  { ringIndex: 2, gearIndex: 2, ratio: 0.75, ratioLabel: "3:4", direction: -1, anchorAngle: 5.1, lastRingAngle: gimbalRings[2].angle },
+];
 const gimbalBall = { x: gimbalCenter.x, y: gimbalCenter.y };
 const tiltPlatform = {
   angle: 0,
@@ -139,6 +153,7 @@ let lastFrame = 0;
 let selectedLevelId = "shoals";
 let collisionFeedbackTimer = 0;
 let selectedRingIndex = 0;
+let puzzleSolved = false;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
@@ -158,6 +173,7 @@ function startGame() {
   resetGame();
   state = "playing";
   const aligned = updatePuzzleDisplay();
+  puzzleSolved = aligned === puzzleGears.length;
   statusLabel.textContent = aligned === puzzleGears.length
     ? "GYROSCOPE ALIGNED"
     : `UNDER WAY · ${levels[selectedLevelId].status}`;
@@ -172,13 +188,15 @@ function startGame() {
 
 function restartGame() {
   puzzleGears.forEach((gear, index) => {
-    gear.step = [1, 2, 3, 1][index];
+    gear.step = [1, 3, 1, 3][index];
+    gear.angle = gear.step * gearStepAngle;
   });
   gimbalRings.forEach((ring, index) => {
     ring.angle = [-0.2, 0.45, -0.55][index];
     ring.angularVelocity = 0;
     ring.precessionVelocity = 0;
   });
+  resetGearTrain();
   gimbalBall.x = gimbalCenter.x;
   gimbalBall.y = gimbalCenter.y;
   cannonBallast.laneIndex = 1;
@@ -201,6 +219,19 @@ function restartGame() {
   startLabel.textContent = "Begin voyage";
   state = "ready";
   startGame();
+}
+
+function resetGearTrain() {
+  gearTrain.angle = puzzleGears[0].angle;
+  gearTrain.referenceAngle = gearTrain.angle;
+  gearTrain.referenceGearAngles = puzzleGears.map((gear) => gear.angle);
+  gearTrain.activeTimer = 0;
+  gearTrain.activeRingIndex = -1;
+  gearTrain.activeGearIndex = -1;
+  ringGearCouplings.forEach((coupling) => {
+    coupling.lastRingAngle = gimbalRings[coupling.ringIndex].angle;
+  });
+  puzzleSolved = puzzleGears.every((gear) => gear.step === gear.targetStep);
 }
 
 function updateGame(delta) {
@@ -471,7 +502,70 @@ function drawMetalGear(gear) {
   context.save();
   context.translate(gear.x, gear.y);
   context.rotate(gear.step * Math.PI / 2);
+  if (gear.targetStep !== undefined && gearTrain.activeTimer > 0) {
+    context.shadowColor = "#f4ce77";
+    context.shadowBlur = 12;
+  }
   context.drawImage(gear.sprite, -gear.radius, -gear.radius, gear.radius * 2, gear.radius * 2);
+  context.restore();
+}
+
+function drawGearConnections() {
+  const trainIsActive = gearTrain.activeTimer > 0;
+  context.save();
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  for (const coupling of ringGearCouplings) {
+    const ring = gimbalRings[coupling.ringIndex];
+    const gear = puzzleGears[coupling.gearIndex];
+    const anchorX = gimbalCenter.x + Math.cos(coupling.anchorAngle) * ring.radiusX;
+    const anchorY = gimbalCenter.y + Math.sin(coupling.anchorAngle) * ring.radiusY;
+    const gearX = gear.x + (anchorX < gear.x ? -gear.radius * 0.78 : gear.radius * 0.78);
+    const controlX = (anchorX + gearX) / 2;
+    const isActive = trainIsActive && gearTrain.activeRingIndex === coupling.ringIndex;
+    const isSelected = selectedRingIndex === coupling.ringIndex;
+    context.strokeStyle = isActive ? "#f5d477" : isSelected ? "rgba(227, 194, 117, 0.7)" : "rgba(187, 169, 117, 0.38)";
+    context.lineWidth = isActive ? 3 : 2;
+    context.shadowColor = isActive ? "#f5d477" : "transparent";
+    context.shadowBlur = isActive ? 12 : 0;
+    context.beginPath();
+    context.moveTo(anchorX, anchorY);
+    context.quadraticCurveTo(controlX, Math.min(anchorY, gear.y) - 13, gearX, gear.y);
+    context.stroke();
+
+    const labelX = (anchorX + gearX) / 2;
+    const labelY = (anchorY + gear.y) / 2 - 9;
+    context.shadowBlur = 0;
+    context.font = "700 8px 'DM Sans', sans-serif";
+    context.textAlign = "center";
+    context.fillStyle = "rgba(13, 26, 28, 0.86)";
+    context.beginPath();
+    context.roundRect(labelX - 18, labelY - 7, 36, 12, 4);
+    context.fill();
+    context.fillStyle = isActive || isSelected ? "#ffe19a" : "#c2b18a";
+    context.fillText(`${coupling.ratioLabel} ↺`, labelX, labelY + 2);
+  }
+
+  for (let index = 0; index < puzzleGears.length - 1; index += 1) {
+    const first = puzzleGears[index];
+    const second = puzzleGears[index + 1];
+    const startX = first.x + first.radius * 0.78;
+    const endX = second.x - second.radius * 0.78;
+    const isActive = trainIsActive;
+    context.strokeStyle = isActive ? "#edc66e" : "rgba(197, 171, 113, 0.28)";
+    context.lineWidth = isActive ? 3 : 2;
+    context.shadowColor = isActive ? "#edc66e" : "transparent";
+    context.shadowBlur = isActive ? 10 : 0;
+    context.beginPath();
+    context.moveTo(startX, first.y);
+    if (endX - startX > 80) {
+      context.lineTo(startX + 18, first.y);
+      context.bezierCurveTo(startX + 48, first.y - 23, endX - 48, second.y - 23, endX - 18, second.y);
+    }
+    context.lineTo(endX, second.y);
+    context.stroke();
+  }
   context.restore();
 }
 
@@ -491,6 +585,7 @@ function updateGimbal(delta) {
     ring.angularVelocity *= Math.exp(-ring.friction * delta);
     ring.angle += (ring.angularVelocity + ring.precessionVelocity) * delta;
   });
+  updateGearTrain(delta);
 
   const targetX = gimbalCenter.x
     + Math.sin(gimbalRings[0].angle) * 11
@@ -501,6 +596,63 @@ function updateGimbal(delta) {
   const ballastResponse = 1 - Math.exp(-delta * 7);
   gimbalBall.x += (targetX - gimbalBall.x) * ballastResponse;
   gimbalBall.y += (targetY - gimbalBall.y) * ballastResponse;
+}
+
+function updateGearTrain(delta) {
+  gearTrain.activeTimer = Math.max(0, gearTrain.activeTimer - delta);
+  let masterDelta = 0;
+  for (const coupling of ringGearCouplings) {
+    const ring = gimbalRings[coupling.ringIndex];
+    const ringDelta = ring.angle - coupling.lastRingAngle;
+    coupling.lastRingAngle = ring.angle;
+    if (Math.abs(ringDelta) < 0.00001) continue;
+
+    const sourceGear = puzzleGears[coupling.gearIndex];
+    const sourceDirection = coupling.gearIndex % 2 === 0 ? 1 : -1;
+    masterDelta += ringDelta
+      * coupling.ratio
+      * coupling.direction
+      * sourceDirection
+      * sourceGear.teeth
+      / puzzleGears[0].teeth;
+    gearTrain.activeTimer = 0.55;
+    gearTrain.activeRingIndex = coupling.ringIndex;
+    gearTrain.activeGearIndex = -1;
+  }
+  if (Math.abs(masterDelta) > 0.00001) applyGearTrainDelta(masterDelta);
+}
+
+function applyGearTrainDelta(masterDelta) {
+  const wasSolved = puzzleSolved;
+  gearTrain.angle += masterDelta;
+  const relativeAngle = gearTrain.angle - gearTrain.referenceAngle;
+  puzzleGears.forEach((gear, index) => {
+    const meshDirection = index % 2 === 0 ? 1 : -1;
+    gear.angle = gearTrain.referenceGearAngles[index]
+      + meshDirection * relativeAngle * puzzleGears[0].teeth / gear.teeth;
+    const quarterTurns = Math.round(gear.angle / gearStepAngle);
+    gear.step = ((quarterTurns % 4) + 4) % 4;
+  });
+
+  const aligned = updatePuzzleDisplay();
+  puzzleSolved = aligned === puzzleGears.length;
+  if (puzzleSolved && !wasSolved) {
+    statusLabel.textContent = "GYROSCOPE ALIGNED";
+    message.textContent = "All four gear markers align. The gyroscope hums to life!";
+  } else if (wasSolved && !puzzleSolved) {
+    statusLabel.textContent = `UNDER WAY · ${levels[selectedLevelId].status}`;
+    message.textContent = "The gear train slipped out of alignment. Bring every marker back to zero.";
+  }
+}
+
+function rotateGearTrainFromGear(gearIndex) {
+  const gear = puzzleGears[gearIndex];
+  const meshDirection = gearIndex % 2 === 0 ? 1 : -1;
+  const masterDelta = gearStepAngle * meshDirection * gear.teeth / puzzleGears[0].teeth;
+  gearTrain.activeTimer = 0.8;
+  gearTrain.activeRingIndex = -1;
+  gearTrain.activeGearIndex = gearIndex;
+  applyGearTrainDelta(masterDelta);
 }
 
 function updateCannonBallast(delta) {
@@ -823,24 +975,22 @@ function drawGimbalMechanism() {
     context.fill();
   }
 
-  drawMetalGear({
-    x: gimbalCenter.x - 39,
-    y: baseY + 8,
-    radius: 16,
-    sprite: smallGearSprite,
-    step: gimbalRings[0].angle / (Math.PI / 2),
-  });
-  drawMetalGear({
-    x: gimbalCenter.x + 39,
-    y: baseY + 8,
-    radius: 16,
-    sprite: smallGearSprite,
-    step: -gimbalRings[1].angle / (Math.PI / 2),
+  ringGearCouplings.forEach((coupling) => {
+    drawMetalGear({
+      x: gimbalCenter.x + (coupling.ringIndex - 1) * 43,
+      y: baseY + 8,
+      radius: 11,
+      sprite: smallGearSprite,
+      step: gimbalRings[coupling.ringIndex].angle
+        * coupling.ratio
+        * coupling.direction
+        / gearStepAngle,
+    });
   });
   context.fillStyle = "#e4d7b6";
   context.font = "600 8px 'DM Sans', sans-serif";
   context.textAlign = "center";
-  context.fillText(`${gimbalRings[selectedRingIndex].name.toUpperCase()} RING`, gimbalCenter.x, baseY + 26);
+  context.fillText("RING DRIVE · LINKED TRAIN", gimbalCenter.x, baseY + 27);
   drawCannonballBallast();
   context.restore();
 
@@ -875,6 +1025,7 @@ function getGimbalRingAt(point) {
 function rotateGimbalRing(index, amount) {
   selectedRingIndex = index;
   const ring = gimbalRings[index];
+  const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
   const torqueImpulse = amount * gimbalPhysics.driveTorque;
   ring.angularVelocity = Math.max(
     -gimbalPhysics.maximumAngularSpeed,
@@ -883,7 +1034,7 @@ function rotateGimbalRing(index, amount) {
       ring.angularVelocity + torqueImpulse / ring.inertia,
     ),
   );
-  message.textContent = `${ring.name} ring spun. Its inertia carries the rotation.`;
+  message.textContent = `${ring.name} ring drives the linked train at ${coupling.ratioLabel}; meshed gears turn in opposite directions.`;
 }
 
 function drawUnderwaterLighting(time) {
@@ -1244,6 +1395,7 @@ function drawSunkenGalleon(time) {
   drawCannon(770, 371);
   drawBallast(359, 502, 0.9);
   drawBallast(604, 508, 0.68);
+  drawGearConnections();
   puzzleGears.forEach(drawMetalGear);
 
   context.fillStyle = "#193b35";
@@ -1524,25 +1676,24 @@ function getCanvasPoint(event) {
 
 function interactWithGear(event) {
   const point = getCanvasPoint(event);
-  const gear = puzzleGears.find(
+  const gearIndex = puzzleGears.findIndex(
     (candidate) => Math.hypot(point.x - candidate.x, point.y - candidate.y) <= candidate.radius + 9,
   );
-  if (!gear) {
+  if (gearIndex < 0) {
     message.textContent = "Click one of the four brass gears to turn it.";
     return;
   }
 
-  gear.step = (gear.step + 1) % 4;
+  rotateGearTrainFromGear(gearIndex);
   const aligned = updatePuzzleDisplay();
-  if (aligned === puzzleGears.length) {
+  if (puzzleSolved) {
     statusLabel.textContent = "GYROSCOPE ALIGNED";
-    message.textContent = "The gyroscope hums to life. The galleon stirs!";
+    message.textContent = "All four gear markers align. The gyroscope hums to life!";
   } else {
     statusLabel.textContent = state === "playing"
       ? `UNDER WAY · ${levels[selectedLevelId].status}`
       : levels[selectedLevelId].status;
-    const gearNumber = puzzleGears.indexOf(gear) + 1;
-    message.textContent = `Gear ${gearNumber} clicked into place. ${aligned} of 4 gears aligned.`;
+    message.textContent = `Gear ${gearIndex + 1} turned its neighbors through the linked train. ${aligned} of 4 markers aligned.`;
   }
 }
 
