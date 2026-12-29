@@ -18,6 +18,9 @@ const pauseIcon = document.querySelector("#pause-icon");
 const pauseLabel = document.querySelector("#pause-label");
 const pauseOverlay = document.querySelector("#pause-overlay");
 const pauseResumeButton = document.querySelector("#pause-resume");
+const audioToggleButton = document.querySelector("#audio-toggle");
+const audioIcon = document.querySelector("#audio-icon");
+const audioLabel = document.querySelector("#audio-label");
 const mechanismTooltip = document.querySelector("#mechanism-tooltip");
 const controlHelp = document.querySelector("#control-help");
 const tutorialGuide = document.querySelector("#tutorial-guide");
@@ -243,6 +246,219 @@ let engineJoltFlash = 0;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
+let audioContext = null;
+let masterGain = null;
+let gearLoopGain = null;
+let gearLoopOscillator = null;
+let soundMuted = false;
+let ambientBubbleTimer = 3.2;
+let lastPlatformCreakAt = -1;
+let lastGearAudioSyncAt = 0;
+
+function ensureAudio() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    audioToggleButton.disabled = true;
+    audioToggleButton.title = "Web Audio is unavailable in this browser.";
+    audioToggleButton.setAttribute("aria-label", "Sound unavailable");
+    setHudText(audioLabel, "No audio");
+    return false;
+  }
+
+  if (audioContext) {
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch((error) => console.error("Unable to resume game audio.", error));
+    }
+    return true;
+  }
+
+  audioContext = new AudioContextConstructor();
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = soundMuted ? 0 : 0.52;
+  masterGain.connect(audioContext.destination);
+
+  const ambientGain = audioContext.createGain();
+  ambientGain.gain.value = 0.5;
+  ambientGain.connect(masterGain);
+
+  const noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  let brownNoise = 0;
+  for (let index = 0; index < noiseData.length; index += 1) {
+    brownNoise = (brownNoise + (Math.random() * 2 - 1) * 0.025) / 1.025;
+    noiseData[index] = brownNoise * 3.5;
+  }
+  const oceanNoise = audioContext.createBufferSource();
+  oceanNoise.buffer = noiseBuffer;
+  oceanNoise.loop = true;
+  const oceanFilter = audioContext.createBiquadFilter();
+  oceanFilter.type = "lowpass";
+  oceanFilter.frequency.value = 470;
+  const oceanNoiseGain = audioContext.createGain();
+  oceanNoiseGain.gain.value = 0.24;
+  oceanNoise.connect(oceanFilter);
+  oceanFilter.connect(oceanNoiseGain);
+  oceanNoiseGain.connect(ambientGain);
+  oceanNoise.start();
+
+  for (const [frequency, type, volume] of [
+    [48, "sine", 0.12],
+    [73, "triangle", 0.035],
+  ]) {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.value = volume;
+    oscillator.connect(gain);
+    gain.connect(ambientGain);
+    oscillator.start();
+  }
+
+  const gearFilter = audioContext.createBiquadFilter();
+  gearFilter.type = "lowpass";
+  gearFilter.frequency.value = 520;
+  gearLoopGain = audioContext.createGain();
+  gearLoopGain.gain.value = 0;
+  gearLoopOscillator = audioContext.createOscillator();
+  gearLoopOscillator.type = "sawtooth";
+  gearLoopOscillator.frequency.value = 82;
+  gearLoopOscillator.connect(gearFilter);
+  gearFilter.connect(gearLoopGain);
+  gearLoopGain.connect(masterGain);
+  gearLoopOscillator.start();
+
+  ambientBubbleTimer = 2.4 + Math.random() * 2;
+  return true;
+}
+
+function playTone(startFrequency, endFrequency, type, duration, volume, delay = 0) {
+  if (soundMuted || !ensureAudio()) return;
+  const startTime = audioContext.currentTime + delay;
+  const endTime = startTime + duration;
+  const oscillator = audioContext.createOscillator();
+  const envelope = audioContext.createGain();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(startFrequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), endTime);
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.linearRampToValueAtTime(volume, startTime + Math.min(0.015, duration * 0.2));
+  envelope.gain.exponentialRampToValueAtTime(0.0001, endTime);
+  oscillator.connect(envelope);
+  envelope.connect(masterGain);
+  oscillator.start(startTime);
+  oscillator.stop(endTime + 0.025);
+}
+
+function playNoiseBurst(duration, frequency, volume, filterType = "lowpass") {
+  if (soundMuted || !ensureAudio()) return;
+  const buffer = audioContext.createBuffer(
+    1,
+    Math.max(1, Math.floor(audioContext.sampleRate * duration)),
+    audioContext.sampleRate,
+  );
+  const noiseData = buffer.getChannelData(0);
+  for (let index = 0; index < noiseData.length; index += 1) {
+    noiseData[index] = Math.random() * 2 - 1;
+  }
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const envelope = audioContext.createGain();
+  const startTime = audioContext.currentTime;
+  const endTime = startTime + duration;
+  source.buffer = buffer;
+  filter.type = filterType;
+  filter.frequency.value = frequency;
+  filter.Q.value = 0.8;
+  envelope.gain.setValueAtTime(0.0001, startTime);
+  envelope.gain.linearRampToValueAtTime(volume, startTime + Math.min(0.02, duration * 0.25));
+  envelope.gain.exponentialRampToValueAtTime(0.0001, endTime);
+  source.connect(filter);
+  filter.connect(envelope);
+  envelope.connect(masterGain);
+  source.start(startTime);
+  source.stop(endTime + 0.025);
+}
+
+function playMechanismClick() {
+  if (soundMuted || !ensureAudio()) return;
+  playTone(1040, 620, "triangle", 0.045, 0.045);
+  playNoiseBurst(0.035, 1800, 0.025, "highpass");
+}
+
+function playPlatformCreak(balance) {
+  if (soundMuted || !ensureAudio()) return;
+  const now = audioContext.currentTime;
+  if (now - lastPlatformCreakAt < 0.38) return;
+  lastPlatformCreakAt = now;
+  const pitch = balance === "dangerous" ? 205 : balance === "stable" ? 142 : 174;
+  playTone(pitch, pitch * 0.62, "sawtooth", 0.23, 0.055);
+  playTone(pitch * 1.45, pitch * 0.82, "triangle", 0.18, 0.025, 0.025);
+}
+
+function playBallastSlide() {
+  playNoiseBurst(0.2, 360, 0.065);
+  playTone(125, 74, "sine", 0.18, 0.035);
+}
+
+function playBallastSettle() {
+  playTone(92, 48, "sine", 0.12, 0.085);
+  playNoiseBurst(0.09, 190, 0.025);
+}
+
+function playBubbleSound() {
+  playTone(260, 610, "sine", 0.2, 0.035);
+  playTone(410, 720, "sine", 0.13, 0.018, 0.045);
+}
+
+function playPuzzleCompletion() {
+  [523, 659, 784].forEach((frequency, index) => {
+    playTone(frequency, frequency * 1.03, "sine", 0.32, 0.07, index * 0.11);
+  });
+}
+
+function syncGearAudio(forceInactive = false) {
+  if (!audioContext || !gearLoopGain || !gearLoopOscillator) return;
+  const now = audioContext.currentTime;
+  if (!forceInactive && now - lastGearAudioSyncAt < 0.055) return;
+  lastGearAudioSyncAt = now;
+  const activity = forceInactive ? 0 : Math.min(1, gearTrain.activeTimer / 0.2);
+  const spin = gimbalRings.reduce((total, ring) => total + Math.abs(ring.angularVelocity), 0);
+  gearLoopGain.gain.setTargetAtTime(activity * 0.035, now, 0.07);
+  gearLoopOscillator.frequency.setTargetAtTime(78 + Math.min(46, spin * 6), now, 0.08);
+}
+
+function updateAmbientAudio(delta) {
+  if (!audioContext) return;
+  ambientBubbleTimer -= delta;
+  if (ambientBubbleTimer <= 0) {
+    if (!soundMuted) playBubbleSound();
+    ambientBubbleTimer = 3.2 + Math.random() * 4.3;
+  }
+}
+
+function updateAudioControl() {
+  setHudText(audioIcon, soundMuted ? "♫" : "♪");
+  setHudText(audioLabel, soundMuted ? "Muted" : "Sound on");
+  const label = soundMuted ? "Unmute sound" : "Mute sound";
+  if (audioToggleButton.getAttribute("aria-label") !== label) {
+    audioToggleButton.setAttribute("aria-label", label);
+  }
+  const pressed = String(soundMuted);
+  if (audioToggleButton.getAttribute("aria-pressed") !== pressed) {
+    audioToggleButton.setAttribute("aria-pressed", pressed);
+  }
+}
+
+function toggleSound() {
+  if (!ensureAudio()) return;
+  soundMuted = !soundMuted;
+  if (audioContext && masterGain) {
+    masterGain.gain.cancelScheduledValues(audioContext.currentTime);
+    masterGain.gain.setTargetAtTime(soundMuted ? 0 : 0.52, audioContext.currentTime, 0.035);
+  }
+  updateAudioControl();
+}
 
 function isTutorialLevel() {
   return levels[selectedLevelId].tutorial;
@@ -265,6 +481,8 @@ function resetGame() {
 
 function startGame() {
   if (state === "complete" || state === "paused") return;
+  ensureAudio();
+  playMechanismClick();
   const isTutorial = isTutorialLevel();
   if (isTutorial) resetMechanism(false);
   resetGame();
@@ -310,12 +528,15 @@ function restartGame() {
 function togglePause() {
   if (state === "playing") {
     state = "paused";
+    syncGearAudio(true);
+    playMechanismClick();
     keys.clear();
     gimbalDrag = null;
     ballastDrag = null;
     hideMechanismTooltip();
   } else if (state === "paused") {
     state = "playing";
+    playMechanismClick();
     message.textContent = "Back under way, captain. Keep the platform steady.";
   } else {
     return;
@@ -324,6 +545,7 @@ function togglePause() {
 }
 
 function resetMechanism(announce = true) {
+  if (announce) playMechanismClick();
   const startingGearSteps = isEngineRoomLevel() ? [1, 2, 1, 2] : [1, 3, 1, 3];
   puzzleGears.forEach((gear, index) => {
     gear.step = startingGearSteps[index];
@@ -611,6 +833,7 @@ function registerTutorialCounterTurn(amount) {
 function completeTutorial() {
   setTutorialStep(4);
   state = "complete";
+  playPuzzleCompletion();
   setMechanismControlsDisabled(true);
   if (!tutorialCompletionDialog.open) tutorialCompletionDialog.showModal();
   tutorialRetryButton.focus();
@@ -755,6 +978,8 @@ function shiftCannonBallast(laneIndex) {
     controlHelp.textContent = `Ballast is already centered at ${cannonBallast.labels[laneIndex]}. Drag it or click another rail socket to rebalance the platform.`;
     return;
   }
+  playMechanismClick();
+  playBallastSlide();
   cannonBallast.laneIndex = laneIndex;
   cannonBallast.targetPosition = cannonBallast.positions[laneIndex];
   cannonBallast.isMoving = true;
@@ -771,6 +996,8 @@ function shiftAuxiliaryBallast(laneIndex) {
     || laneIndex < 0
     || laneIndex >= auxiliaryBallast.positions.length
   ) return;
+  playMechanismClick();
+  playBallastSlide();
   auxiliaryBallast.laneIndex = laneIndex;
   auxiliaryBallast.targetPosition = auxiliaryBallast.positions[laneIndex];
   auxiliaryBallast.isMoving = true;
@@ -824,7 +1051,7 @@ function drawFloatingParticles(time) {
     const opacity = 0.35 + (Math.sin(time + particle.phase) + 1) * 0.2;
     context.globalAlpha = opacity;
     if (particle.bubble) {
-      const diameter = particle.size * 5;
+      const diameter = particle.size * (4.7 + Math.sin(time * 1.8 + particle.phase) * 0.3);
       context.drawImage(bubbleSprite, x - diameter / 2, y - diameter / 2, diameter, diameter);
     } else {
       context.fillStyle = particle.size === 2 ? "#e4d59e" : "#e6c77e";
@@ -936,13 +1163,13 @@ function createGearSprite(size, teeth) {
   return sprite;
 }
 
-function drawMetalGear(gear) {
+function drawMetalGear(gear, time = 0) {
   context.save();
   context.translate(gear.x, gear.y);
   context.rotate(gear.angle ?? gear.step * Math.PI / 2);
   if (gear.targetStep !== undefined && gearTrain.activeTimer > 0) {
     context.shadowColor = "#f4ce77";
-    context.shadowBlur = 12;
+    context.shadowBlur = 9 + (Math.sin(time * 9 + gear.x) + 1) * 2.5;
   }
   context.drawImage(gear.sprite, -gear.radius, -gear.radius, gear.radius * 2, gear.radius * 2);
   context.restore();
@@ -1085,6 +1312,7 @@ function updateGearTrain(delta) {
     gearTrain.activeGearIndex = -1;
   }
   if (Math.abs(masterDelta) > 0.00001) applyGearTrainDelta(masterDelta);
+  syncGearAudio();
 }
 
 function applyGearTrainDelta(masterDelta) {
@@ -1102,6 +1330,7 @@ function applyGearTrainDelta(masterDelta) {
   const aligned = updatePuzzleDisplay();
   puzzleSolved = aligned === puzzleGears.length;
   if (puzzleSolved && !wasSolved) {
+    playPuzzleCompletion();
     statusLabel.textContent = isEngineRoomLevel() ? "ENGINE GEARS ALIGNED" : "GYROSCOPE ALIGNED";
     message.textContent = "All four gear markers align. The gyroscope hums to life!";
   } else if (wasSolved && !puzzleSolved) {
@@ -1145,6 +1374,7 @@ function updateCannonBallast(delta) {
     cannonBallast.velocity = 0;
     cannonBallast.isMoving = false;
     cannonBallast.feedbackTimer = 3;
+    playBallastSettle();
     message.textContent = `Cannonball ballast settled at ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
   }
 }
@@ -1167,6 +1397,7 @@ function updateAuxiliaryBallast(delta) {
     auxiliaryBallast.position = auxiliaryBallast.targetPosition;
     auxiliaryBallast.velocity = 0;
     auxiliaryBallast.isMoving = false;
+    playBallastSettle();
   }
 }
 
@@ -1287,7 +1518,7 @@ function triggerEngineRoomJolt() {
     Math.min(120, auxiliaryBallast.velocity - engineJoltDirection * 40),
   );
   auxiliaryBallast.isMoving = true;
-
+  playBallastSlide();
   rotateGearTrainFromGear(0, engineJoltDirection);
 
   const direction = engineJoltDirection > 0 ? "STARBOARD" : "PORT";
@@ -1312,6 +1543,7 @@ function updateEngineRoomObjectives(delta) {
   engineRoomStableTimer = readyToHold ? engineRoomStableTimer + delta : 0;
   const wasComplete = engineRoomComplete;
   engineRoomComplete = engineRoomStableTimer >= 1.5;
+  if (engineRoomComplete && !wasComplete) playPuzzleCompletion();
   engineRoomProgress.textContent = engineRoomComplete
     ? "ENGINE STABLE"
     : `GEARS ${alignedGears} / ${puzzleGears.length}`;
@@ -1378,6 +1610,7 @@ function updatePlatformIndicator(balance) {
   tiltPlatform.status = balance;
   if (balanceBadge.dataset.balance !== balance) balanceBadge.dataset.balance = balance;
   setHudText(platformStatusLabel, balance.toUpperCase());
+  if (changed) playPlatformCreak(balance);
   if (
     changed
     && !puzzleSolved
@@ -1502,10 +1735,12 @@ function updateHud(delta = 0) {
   if (pauseOverlay.hidden !== overlayHidden) pauseOverlay.hidden = overlayHidden;
 }
 
-function drawGimbalRing(ring, index) {
+function drawGimbalRing(ring, index, time) {
   context.save();
   context.translate(gimbalCenter.x, gimbalCenter.y);
   context.rotate(ring.angle);
+  context.shadowColor = index === selectedRingIndex ? "#f5d477" : "transparent";
+  context.shadowBlur = index === selectedRingIndex ? 2 + (Math.sin(time * 2.8) + 1) * 1.5 : 0;
   context.lineCap = "round";
   context.strokeStyle = "#26332f";
   context.lineWidth = 17;
@@ -1699,7 +1934,7 @@ function drawCannonballBallast() {
   context.restore();
 }
 
-function drawGimbalMechanism() {
+function drawGimbalMechanism(time) {
   const baseY = 337;
   drawTiltingPlatform();
   context.save();
@@ -1756,7 +1991,7 @@ function drawGimbalMechanism() {
         * coupling.ratio
         * coupling.direction
         / gearStepAngle,
-    });
+    }, time);
   });
   context.fillStyle = "#e4d7b6";
   context.font = "600 8px 'DM Sans', sans-serif";
@@ -1770,7 +2005,7 @@ function drawGimbalMechanism() {
   context.restore();
 
   const visibleRings = isTutorialLevel() ? [gimbalRings[0]] : gimbalRings;
-  visibleRings.forEach(drawGimbalRing);
+  visibleRings.forEach((ring, index) => drawGimbalRing(ring, index, time));
   if (isTutorialLevel()) drawTutorialAlignmentGuide();
   context.strokeStyle = "#e2c36e";
   context.lineWidth = 4;
@@ -1830,6 +2065,7 @@ function getGimbalRingAt(point) {
 
 function rotateGimbalRing(index, amount) {
   if (state === "complete" || state === "paused" || (isTutorialLevel() && index !== 0)) return;
+  playMechanismClick();
   selectGimbalRing(index, false);
   const ring = gimbalRings[index];
   const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
@@ -1852,6 +2088,7 @@ function selectGimbalRing(index, announce = true) {
   selectedRingIndex = index;
   syncRingControlSelection();
   if (announce) {
+    playMechanismClick();
     const ring = gimbalRings[index];
     const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
     controlHelp.textContent = `${ring.name} ring selected. Drag it or use ↺/↻ controls; linked ratio ${coupling.ratioLabel}, opposite direction.`;
@@ -1869,6 +2106,7 @@ function syncRingControlSelection() {
 
 function operateGearTrain(gearIndex, direction = 1) {
   if (state === "paused" || isTutorialLevel()) return;
+  playMechanismClick();
   rotateGearTrainFromGear(gearIndex, direction);
   const aligned = updatePuzzleDisplay();
   if (puzzleSolved) {
@@ -2302,7 +2540,7 @@ function drawSunkenGalleon(time) {
   drawCannon(770, 371);
   drawBallast(359, 502, 0.9);
   drawBallast(604, 508, 0.68);
-  if (!isTutorialLevel()) puzzleGears.forEach(drawMetalGear);
+  if (!isTutorialLevel()) puzzleGears.forEach((gear) => drawMetalGear(gear, time));
 
   context.fillStyle = "#193b35";
   context.beginPath();
@@ -2329,15 +2567,31 @@ function drawSunkenGalleon(time) {
 }
 
 function drawPlayer(time) {
-  const moving = Math.hypot(player.velocityX, player.velocityY) > 10;
+  const moving = state !== "paused" && Math.hypot(player.velocityX, player.velocityY) > 10;
   const stride = moving ? Math.sin(player.walkPhase) * 4 : 0;
+  const bob = state === "paused"
+    ? 0
+    : moving
+      ? Math.sin(player.walkPhase * 2) * 1.15
+      : Math.sin(time * 1.4) * 0.35;
+  const armSwing = moving ? Math.sin(player.walkPhase + Math.PI / 2) * 3 : Math.sin(time) * 0.45;
   context.save();
-  context.translate(player.x, player.y);
+  context.translate(player.x, player.y + bob);
   context.rotate(player.facing + Math.PI / 2);
   context.fillStyle = "rgba(10, 20, 20, 0.48)";
   context.beginPath();
   context.ellipse(0, 15, 17, 7, 0, 0, Math.PI * 2);
   context.fill();
+
+  context.strokeStyle = "#315b54";
+  context.lineWidth = 4;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(-8, -2);
+  context.lineTo(-12 - armSwing, 7);
+  context.moveTo(8, -2);
+  context.lineTo(12 + armSwing, 7);
+  context.stroke();
 
   context.fillStyle = "#493326";
   context.strokeStyle = "#241f1c";
@@ -2639,10 +2893,10 @@ function renderGame(time) {
   drawSunkenGalleon(seconds);
   if (isEngineRoomLevel()) {
     drawEngineRoomDecorations(seconds);
-    puzzleGears.forEach(drawMetalGear);
+    puzzleGears.forEach((gear) => drawMetalGear(gear, seconds));
   }
   drawUnderwaterLighting(seconds);
-  drawGimbalMechanism();
+  drawGimbalMechanism(seconds);
   if (isEngineRoomLevel()) {
     drawAuxiliaryGyroscope();
     drawAuxiliaryPlatform();
@@ -2668,6 +2922,7 @@ function gameLoop(time) {
     if (state === "playing") updateGame(delta);
   }
   updateHud(delta);
+  updateAmbientAudio(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
 }
@@ -2795,6 +3050,7 @@ function handleInput(event) {
         Math.cos(pointerAngle - gimbalDrag.lastAngle),
       );
       if (Math.hypot(point.x - gimbalDrag.startX, point.y - gimbalDrag.startY) > 3) {
+        if (!gimbalDrag.moved) playMechanismClick();
         const ring = gimbalRings[gimbalDrag.ringIndex];
         ring.angle += deltaAngle;
         ring.angularVelocity = Math.max(
@@ -2974,10 +3230,12 @@ function setMechanismControlsDisabled(disabled) {
 }
 
 function initializeGame() {
+  updateAudioControl();
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", restartGame);
   pauseButton.addEventListener("click", togglePause);
   pauseResumeButton.addEventListener("click", togglePause);
+  audioToggleButton.addEventListener("click", toggleSound);
   mechanismActivateButton.addEventListener("click", activateMechanism);
   mechanismResetButton.addEventListener("click", () => {
     if (state !== "paused") resetMechanism();
