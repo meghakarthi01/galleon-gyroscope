@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071b2c" />
+    <meta
+      name="description"
+      content="Set sail in Galleon Gyroscope, a tiny canvas sailing game."
+    />
+    <title>Galleon Gyroscope</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <div>
+          <p class="eyebrow">A LITTLE GAME OF THE OPEN SEA</p>
+          <h1>Galleon <span>Gyroscope</span></h1>
+        </div>
+        <div class="score-card" aria-live="polite">
+          <span class="score-label">DISTANCE</span>
+          <strong id="score">0000</strong>
+        </div>
+      </header>
+
+      <section class="game-panel" aria-label="Galleon Gyroscope game">
+        <div class="canvas-wrap">
+          <canvas
+            id="game-canvas"
+            width="960"
+            height="540"
+            aria-label="Sail your galleon through the sea and avoid the rocks"
+            tabindex="0"
+          >
+            Your browser does not support the HTML canvas element.
+          </canvas>
+          <div class="canvas-badge" aria-hidden="true">
+            <span class="status-dot"></span>
+            <span id="game-status">AT PORT</span>
+          </div>
+        </div>
+
+        <div class="game-actions">
+          <p id="message" class="message" aria-live="polite">
+            Ready when you are, captain.
+          </p>
+          <div class="button-row">
+            <button id="start-button" class="button button-primary" type="button">
+              <span aria-hidden="true">▶</span> Set sail
+            </button>
+            <button id="restart-button" class="button button-secondary" type="button">
+              <span aria-hidden="true">↻</span> Restart
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <div class="controls-copy">
+          <span class="controls-icon" aria-hidden="true">⌖</span>
+          <p><strong>Steer your ship</strong><br />Use ← → or A / D to turn</p>
+        </div>
+        <div class="controls-copy">
+          <span class="controls-icon sail-icon" aria-hidden="true">↑</span>
+          <p><strong>Catch the wind</strong><br />Use ↑ or W to sail forward</p>
+        </div>
+        <p class="goal-copy">Dodge the rocks.<br /><span>See how far you can sail.</span></p>
+      </footer>
+    </main>
+  </body>
+</html>
