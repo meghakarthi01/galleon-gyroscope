@@ -110,7 +110,7 @@ const tiltPlatform = {
   angle: 0,
   angularVelocity: 0,
   targetAngle: 0,
-  inertia: 1.5,
+  inertia: 1.2,
   limit: 24 * Math.PI / 180,
   status: "stable",
   pivotY: 373,
@@ -167,6 +167,8 @@ function restartGame() {
     ring.angularVelocity = 0;
     ring.precessionVelocity = 0;
   });
+  gimbalBall.x = gimbalCenter.x;
+  gimbalBall.y = gimbalCenter.y;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -433,18 +435,18 @@ function updateTiltingPlatform(delta) {
   const ballastOffset = gimbalBall.x - gimbalCenter.x;
   tiltPlatform.targetAngle = Math.max(
     -tiltPlatform.limit,
-    Math.min(tiltPlatform.limit, ballastOffset * 0.018 + ringMomentum * 0.055),
+    Math.min(tiltPlatform.limit, ballastOffset * 0.024 + ringMomentum * 0.08),
   );
 
-  const restoringStrength = 9;
-  const damping = 5.8;
+  const restoringStrength = 12;
+  const damping = 6;
   const acceleration = (
     (tiltPlatform.targetAngle - tiltPlatform.angle) * restoringStrength
     - tiltPlatform.angularVelocity * damping
   ) / tiltPlatform.inertia;
   tiltPlatform.angularVelocity = Math.max(
-    -1.6,
-    Math.min(1.6, tiltPlatform.angularVelocity + acceleration * delta),
+    -2,
+    Math.min(2, tiltPlatform.angularVelocity + acceleration * delta),
   );
 
   const nextAngle = tiltPlatform.angle + tiltPlatform.angularVelocity * delta;
