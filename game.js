@@ -568,9 +568,9 @@ function updateTiltingPlatform(delta) {
 function updatePlatformIndicator(balance) {
   const changed = tiltPlatform.status !== balance;
   tiltPlatform.status = balance;
+  balanceBadge.dataset.balance = balance;
+  platformStatusLabel.textContent = balance.toUpperCase();
   if (changed && !cannonBallast.isMoving && cannonBallast.feedbackTimer === 0) {
-    balanceBadge.dataset.balance = balance;
-    platformStatusLabel.textContent = balance.toUpperCase();
     if (balance === "stable") message.textContent = "The wooden platform is stable; the ballast is centered.";
     else if (balance === "tilted") message.textContent = "The platform is tilted. Let the ballast settle or counter-rotate a ring.";
     else message.textContent = "Danger: the platform is unbalanced and nearing its tilt limit!";
