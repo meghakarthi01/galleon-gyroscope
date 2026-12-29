@@ -1,10 +1,19 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const scoreLabel = document.querySelector("#score");
+const scoreCaption = document.querySelector("#score-caption");
 const message = document.querySelector("#message");
 const statusLabel = document.querySelector("#game-status");
 const mechanismTooltip = document.querySelector("#mechanism-tooltip");
 const controlHelp = document.querySelector("#control-help");
+const tutorialGuide = document.querySelector("#tutorial-guide");
+const tutorialProgress = document.querySelector("#tutorial-progress");
+const tutorialHeading = document.querySelector("#tutorial-heading");
+const tutorialInstruction = document.querySelector("#tutorial-instruction");
+const tutorialChecklist = document.querySelector(".tutorial-checklist");
+const mechanismGoal = document.querySelector("#mechanism-goal");
+const puzzleConsole = document.querySelector(".puzzle-console");
+const gearControlBank = document.querySelector("[data-control-bank='gear-train']");
 const balanceBadge = document.querySelector(".balance-badge");
 const platformStatusLabel = document.querySelector("#platform-status");
 const platformAngleLabel = document.querySelector("#platform-angle");
@@ -25,10 +34,11 @@ const height = canvas.height;
 const levels = {
   shoals: {
     name: "Sunken Shoals",
-    status: "SUNKEN SHOALS",
-    intro: "Explore the deck and align all four brass gears.",
+    status: "TUTORIAL · SUNKEN SHOALS",
+    intro: "A quiet training deck introduces the gyroscope and balance platform.",
     movementSpeed: 175,
     water: ["#1c4f58", "#103a43", "#081f2b"],
+    tutorial: true,
   },
   graveyard: {
     name: "Ship Graveyard",
@@ -36,6 +46,7 @@ const levels = {
     intro: "The deck is treacherous. Align all four brass gears.",
     movementSpeed: 155,
     water: ["#244a58", "#123444", "#091c2a"],
+    tutorial: false,
   },
   abyss: {
     name: "The Drowned Abyss",
@@ -43,6 +54,7 @@ const levels = {
     intro: "Deep water slows your steps. Align all four brass gears.",
     movementSpeed: 135,
     water: ["#343f5c", "#202e49", "#101827"],
+    tutorial: false,
   },
 };
 const keys = new Set();
@@ -160,9 +172,19 @@ let selectedLevelId = "shoals";
 let collisionFeedbackTimer = 0;
 let selectedRingIndex = 0;
 let puzzleSolved = false;
+let tutorialStep = 0;
+let tutorialTimer = 0;
+let tutorialShiftStarted = false;
+let tutorialCountered = false;
+let tutorialStableTimer = 0;
+let tutorialCounterDirection = -1;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
+
+function isTutorialLevel() {
+  return levels[selectedLevelId].tutorial;
+}
 
 function resetGame() {
   player.x = width / 2;
@@ -176,19 +198,26 @@ function resetGame() {
 }
 
 function startGame() {
+  const isTutorial = isTutorialLevel();
+  if (isTutorial) resetMechanism(false);
   resetGame();
   state = "playing";
-  const aligned = updatePuzzleDisplay();
-  puzzleSolved = aligned === puzzleGears.length;
-  statusLabel.textContent = aligned === puzzleGears.length
-    ? "GYROSCOPE ALIGNED"
-    : `UNDER WAY · ${levels[selectedLevelId].status}`;
-  message.textContent = aligned === puzzleGears.length
-    ? "The gyroscope hums to life. The galleon stirs!"
-    : "Move with arrows/WASD. Turn rings with Q/E or shift ballast on the platform.";
-  controlHelp.textContent = aligned === puzzleGears.length
-    ? "The mechanism is aligned. Use the ring and gear controls to explore its linked motion."
-    : "Mechanism active. Select a ring or gear; the linked train follows each turn.";
+  if (isTutorial) {
+    puzzleSolved = false;
+    setTutorialStep(1);
+  } else {
+    const aligned = updatePuzzleDisplay();
+    puzzleSolved = aligned === puzzleGears.length;
+    statusLabel.textContent = aligned === puzzleGears.length
+      ? "GYROSCOPE ALIGNED"
+      : `UNDER WAY · ${levels[selectedLevelId].status}`;
+    message.textContent = aligned === puzzleGears.length
+      ? "The gyroscope hums to life. The galleon stirs!"
+      : "Move with arrows/WASD. Turn rings with Q/E or shift ballast on the platform.";
+    controlHelp.textContent = aligned === puzzleGears.length
+      ? "The mechanism is aligned. Use the ring and gear controls to explore its linked motion."
+      : "Mechanism active. Select a ring or gear; the linked train follows each turn.";
+  }
   startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
@@ -232,14 +261,26 @@ function resetMechanism(announce = true) {
   gimbalDrag = null;
   suppressNextClick = false;
   ballastDrag = null;
+  tutorialStep = 0;
+  tutorialTimer = 0;
+  tutorialShiftStarted = false;
+  tutorialCountered = false;
+  tutorialStableTimer = 0;
   updatePuzzleDisplay();
+  renderTutorialGuide();
   hideMechanismTooltip();
   if (announce) {
-    statusLabel.textContent = state === "playing"
-      ? `UNDER WAY · ${levels[selectedLevelId].status}`
-      : levels[selectedLevelId].status;
-    controlHelp.textContent = "Mechanism reset. Select a ring, turn the train, and align all four markers at 0°.";
-    message.textContent = "Rings, gears, ballast, and platform reset to their starting positions.";
+    statusLabel.textContent = isTutorialLevel()
+      ? "TUTORIAL · READY"
+      : state === "playing"
+        ? `UNDER WAY · ${levels[selectedLevelId].status}`
+        : levels[selectedLevelId].status;
+    controlHelp.textContent = isTutorialLevel()
+      ? "Lesson reset. Activate the mechanism to begin the ballast and platform demonstration."
+      : "Mechanism reset. Select a ring, turn the train, and align all four markers at 0°.";
+    message.textContent = isTutorialLevel()
+      ? "The lesson is reset. Activate the mechanism when you're ready."
+      : "Rings, gears, ballast, and platform reset to their starting positions.";
   }
 }
 
@@ -250,10 +291,126 @@ function resetGearTrain() {
   gearTrain.activeTimer = 0;
   gearTrain.activeRingIndex = -1;
   gearTrain.activeGearIndex = -1;
-  ringGearCouplings.forEach((coupling) => {
+  const activeCouplings = isTutorialLevel() ? ringGearCouplings.slice(0, 1) : ringGearCouplings;
+  activeCouplings.forEach((coupling) => {
     coupling.lastRingAngle = gimbalRings[coupling.ringIndex].angle;
   });
   puzzleSolved = puzzleGears.every((gear) => gear.step === gear.targetStep);
+}
+
+function updateLevelInterface() {
+  const isTutorial = isTutorialLevel();
+  tutorialGuide.hidden = !isTutorial;
+  puzzleConsole.classList.toggle("is-tutorial", isTutorial);
+  gearControlBank.hidden = isTutorial;
+  for (const row of puzzleConsole.querySelectorAll("[data-ring-row]")) {
+    row.hidden = isTutorial && Number(row.dataset.ringRow) !== 0;
+  }
+  mechanismGoal.textContent = isTutorial
+    ? "Lesson goal: return the ballast to center, counter-rotate, and wait for STABLE."
+    : "Goal: align all four gear markers at 0°.";
+  if (isTutorial) renderTutorialGuide();
+}
+
+function renderTutorialGuide() {
+  if (!isTutorialLevel()) return;
+  const instructions = {
+    0: {
+      title: "Steady the sunken galleon",
+      text: "Activate the mechanism to begin. Watch how the cannonball shifts the platform's balance.",
+    },
+    1: {
+      title: "1. Watch the ballast",
+      text: "For a moment, watch the cannonball drift slowly to PORT. Notice the platform lean and the balance badge change.",
+    },
+    2: {
+      title: "2. Center the cannonball",
+      text: "Click or drag the ballast to the CENTER socket. Centering the weight removes most of the platform's tilt.",
+    },
+    3: {
+      title: "3. Counter-rotate and wait",
+      text: `The ring is drifting clockwise. Counter-rotate ${tutorialCounterDirection < 0 ? "counterclockwise with ↺ or Q" : "clockwise with ↻ or E"}, then wait for the badge to read STABLE.`,
+    },
+    4: {
+      title: "Lesson complete: platform stabilized",
+      text: "You centered the ballast, counter-rotated the gyroscope, and waited for the platform to settle. The same balance rule applies to the deeper wrecks.",
+    },
+  };
+  const lesson = instructions[tutorialStep];
+  tutorialHeading.textContent = lesson.title;
+  tutorialInstruction.textContent = lesson.text;
+  tutorialProgress.textContent = tutorialStep === 0
+    ? "READY"
+    : tutorialStep === 4
+      ? "COMPLETE"
+      : `STEP ${tutorialStep} / 3`;
+  for (const item of tutorialChecklist.querySelectorAll("[data-tutorial-step]")) {
+    const step = Number(item.dataset.tutorialStep);
+    item.classList.toggle("is-current", step === tutorialStep);
+    item.classList.toggle("is-complete", step < tutorialStep || tutorialStep === 4);
+  }
+  scoreCaption.textContent = tutorialStep === 4 ? "LESSON COMPLETE" : "TUTORIAL STEP";
+  scoreLabel.textContent = tutorialStep === 0
+    ? "READY"
+    : `${Math.min(tutorialStep, 3)} / 3`;
+}
+
+function setTutorialStep(step) {
+  tutorialStep = step;
+  tutorialTimer = 0;
+  if (step === 1) {
+    tutorialShiftStarted = false;
+    tutorialCountered = false;
+    tutorialStableTimer = 0;
+  }
+  if (step === 3) {
+    tutorialCountered = false;
+    tutorialStableTimer = 0;
+    tutorialCounterDirection = -1;
+    gimbalRings[0].angularVelocity = 2.2;
+  }
+  renderTutorialGuide();
+  statusLabel.textContent = step === 4
+    ? "LESSON COMPLETE · SUNKEN SHOALS"
+    : `TUTORIAL · ${levels[selectedLevelId].status.replace("TUTORIAL · ", "")}`;
+  controlHelp.textContent = tutorialInstruction.textContent;
+  message.textContent = tutorialInstruction.textContent;
+}
+
+function updateTutorial(delta) {
+  if (!isTutorialLevel() || state !== "playing") return;
+  if (tutorialStep === 1) {
+    tutorialTimer += delta;
+    if (!tutorialShiftStarted && tutorialTimer >= 1.1) {
+      tutorialShiftStarted = true;
+      shiftCannonBallast(0);
+    }
+    if (cannonBallast.laneIndex === 0 && !cannonBallast.isMoving) {
+      setTutorialStep(2);
+    }
+  } else if (tutorialStep === 2) {
+    if (cannonBallast.laneIndex === 1 && !cannonBallast.isMoving) {
+      setTutorialStep(3);
+    }
+  } else if (tutorialStep === 3) {
+    tutorialStableTimer = tutorialCountered && tiltPlatform.status === "stable"
+      ? tutorialStableTimer + delta
+      : 0;
+    if (tutorialStableTimer >= 1) setTutorialStep(4);
+  }
+}
+
+function registerTutorialCounterTurn(amount) {
+  if (
+    isTutorialLevel()
+    && tutorialStep === 3
+    && Math.sign(amount) === tutorialCounterDirection
+  ) {
+    tutorialCountered = true;
+    tutorialStableTimer = 0;
+    controlHelp.textContent = "Good counter-turn. Keep still and watch the platform settle to STABLE.";
+    message.textContent = "Counter-rotation applied. Wait for the platform to settle.";
+  }
 }
 
 function updateGame(delta) {
@@ -547,6 +704,7 @@ function drawRatioBadge(x, y, ratioLabel, active) {
 }
 
 function drawGearConnections() {
+  if (isTutorialLevel()) return;
   const trainIsActive = gearTrain.activeTimer > 0;
   context.save();
   context.lineCap = "round";
@@ -615,6 +773,11 @@ function updateGimbal(delta) {
   const precessionResponse = 1 - Math.exp(-delta * 4);
   // Neighboring spin creates a damped visual precession without simulating full 3D torque.
   gimbalRings.forEach((ring, index) => {
+    if (isTutorialLevel() && index > 0) {
+      ring.angularVelocity = 0;
+      ring.precessionVelocity = 0;
+      return;
+    }
     const nextSpin = ringSpins[(index + 1) % gimbalRings.length];
     const previousSpin = ringSpins[(index + gimbalRings.length - 1) % gimbalRings.length];
     const precessionTarget = (nextSpin - previousSpin) * gimbalPhysics.precessionCoupling;
@@ -628,12 +791,12 @@ function updateGimbal(delta) {
   });
   updateGearTrain(delta);
 
-  const targetX = gimbalCenter.x
-    + Math.sin(gimbalRings[0].angle) * 11
-    + Math.sin(gimbalRings[1].angle) * 7;
-  const targetY = gimbalCenter.y
-    + Math.cos(gimbalRings[1].angle) * 9
-    + Math.cos(gimbalRings[2].angle) * 6;
+  const targetX = gimbalCenter.x + Math.sin(gimbalRings[0].angle) * 11
+    + (isTutorialLevel() ? 0 : Math.sin(gimbalRings[1].angle) * 7);
+  const targetY = gimbalCenter.y + Math.cos(gimbalRings[0].angle) * (isTutorialLevel() ? 8 : 0)
+    + (isTutorialLevel()
+      ? 0
+      : Math.cos(gimbalRings[1].angle) * 9 + Math.cos(gimbalRings[2].angle) * 6);
   const ballastResponse = 1 - Math.exp(-delta * 7);
   gimbalBall.x += (targetX - gimbalBall.x) * ballastResponse;
   gimbalBall.y += (targetY - gimbalBall.y) * ballastResponse;
@@ -642,7 +805,8 @@ function updateGimbal(delta) {
 function updateGearTrain(delta) {
   gearTrain.activeTimer = Math.max(0, gearTrain.activeTimer - delta);
   let masterDelta = 0;
-  for (const coupling of ringGearCouplings) {
+  const activeCouplings = isTutorialLevel() ? ringGearCouplings.slice(0, 1) : ringGearCouplings;
+  for (const coupling of activeCouplings) {
     const ring = gimbalRings[coupling.ringIndex];
     const ringDelta = ring.angle - coupling.lastRingAngle;
     coupling.lastRingAngle = ring.angle;
@@ -699,11 +863,18 @@ function rotateGearTrainFromGear(gearIndex, direction = 1) {
 function updateCannonBallast(delta) {
   cannonBallast.feedbackTimer = Math.max(0, cannonBallast.feedbackTimer - delta);
   if (!cannonBallast.isMoving) return;
+  const tutorialMotion = isTutorialLevel() && state === "playing";
+  const spring = tutorialMotion ? 4.8 : 16;
+  const damping = tutorialMotion ? 5.5 : 10;
+  const maximumSpeed = tutorialMotion ? 34 : 150;
   const acceleration = (
-    (cannonBallast.targetPosition - cannonBallast.position) * 16
-    - cannonBallast.velocity * 10
+    (cannonBallast.targetPosition - cannonBallast.position) * spring
+    - cannonBallast.velocity * damping
   ) / cannonBallast.mass;
-  cannonBallast.velocity = Math.max(-150, Math.min(150, cannonBallast.velocity + acceleration * delta));
+  cannonBallast.velocity = Math.max(
+    -maximumSpeed,
+    Math.min(maximumSpeed, cannonBallast.velocity + acceleration * delta),
+  );
   cannonBallast.position += cannonBallast.velocity * delta;
 
   if (
@@ -720,7 +891,11 @@ function updateCannonBallast(delta) {
 
 function updateTiltingPlatform(delta) {
   const ringMomentum = gimbalRings.reduce(
-    (momentum, ring, index) => momentum + ring.angularVelocity * [0.55, 0.3, 0.15][index],
+    (momentum, ring, index) => (
+      isTutorialLevel() && index > 0
+        ? momentum
+        : momentum + ring.angularVelocity * [0.55, 0.3, 0.15][index]
+    ),
     0,
   );
   const ballastOffset = gimbalBall.x - gimbalCenter.x;
@@ -766,6 +941,7 @@ function updatePlatformIndicator(balance) {
   if (
     changed
     && !puzzleSolved
+    && !(isTutorialLevel() && tutorialStep === 4)
     && !cannonBallast.isMoving
     && cannonBallast.feedbackTimer === 0
   ) {
@@ -1021,7 +1197,8 @@ function drawGimbalMechanism() {
     context.fill();
   }
 
-  ringGearCouplings.forEach((coupling) => {
+  const visibleCouplings = isTutorialLevel() ? ringGearCouplings.slice(0, 1) : ringGearCouplings;
+  visibleCouplings.forEach((coupling) => {
     drawMetalGear({
       x: gimbalCenter.x + (coupling.ringIndex - 1) * 43,
       y: baseY + 8,
@@ -1036,11 +1213,16 @@ function drawGimbalMechanism() {
   context.fillStyle = "#e4d7b6";
   context.font = "600 8px 'DM Sans', sans-serif";
   context.textAlign = "center";
-  context.fillText("RING DRIVE · LINKED TRAIN", gimbalCenter.x, baseY + 27);
+  context.fillText(
+    isTutorialLevel() ? "TUTORIAL RING · PLATFORM BALANCE" : "RING DRIVE · LINKED TRAIN",
+    gimbalCenter.x,
+    baseY + 27,
+  );
   drawCannonballBallast();
   context.restore();
 
-  gimbalRings.forEach(drawGimbalRing);
+  const visibleRings = isTutorialLevel() ? [gimbalRings[0]] : gimbalRings;
+  visibleRings.forEach(drawGimbalRing);
   context.strokeStyle = "#e2c36e";
   context.lineWidth = 4;
   context.beginPath();
@@ -1054,6 +1236,7 @@ function getGimbalRingAt(point) {
   let nearestRing = -1;
   let nearestDistance = Infinity;
   gimbalRings.forEach((ring, index) => {
+    if (isTutorialLevel() && index !== 0) return;
     const dx = point.x - gimbalCenter.x;
     const dy = point.y - gimbalCenter.y;
     const localX = dx * Math.cos(ring.angle) + dy * Math.sin(ring.angle);
@@ -1069,6 +1252,7 @@ function getGimbalRingAt(point) {
 }
 
 function rotateGimbalRing(index, amount) {
+  if (isTutorialLevel() && index !== 0) return;
   selectGimbalRing(index, false);
   const ring = gimbalRings[index];
   const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
@@ -1082,10 +1266,12 @@ function rotateGimbalRing(index, amount) {
   );
   message.textContent = `${ring.name} ring drives the linked train at ${coupling.ratioLabel}; meshed gears turn in opposite directions.`;
   controlHelp.textContent = `${ring.name} ring turning at ${coupling.ratioLabel}. Its rotation transfers through the connected gear train.`;
+  registerTutorialCounterTurn(amount);
 }
 
 function selectGimbalRing(index, announce = true) {
   if (!gimbalRings[index]) return;
+  if (isTutorialLevel() && index !== 0) return;
   selectedRingIndex = index;
   syncRingControlSelection();
   if (announce) {
@@ -1105,6 +1291,7 @@ function syncRingControlSelection() {
 }
 
 function operateGearTrain(gearIndex, direction = 1) {
+  if (isTutorialLevel()) return;
   rotateGearTrainFromGear(gearIndex, direction);
   const aligned = updatePuzzleDisplay();
   if (puzzleSolved) {
@@ -1150,7 +1337,9 @@ function handlePuzzleControlClick(event) {
 function activateMechanism() {
   if (state !== "playing") {
     startGame();
-    controlHelp.textContent = "Mechanism active. Turn rings or gears to align all four markers at 0°.";
+    if (!isTutorialLevel()) {
+      controlHelp.textContent = "Mechanism active. Turn rings or gears to align all four markers at 0°.";
+    }
     return;
   }
 
@@ -1528,7 +1717,7 @@ function drawSunkenGalleon(time) {
   drawCannon(770, 371);
   drawBallast(359, 502, 0.9);
   drawBallast(604, 508, 0.68);
-  puzzleGears.forEach(drawMetalGear);
+  if (!isTutorialLevel()) puzzleGears.forEach(drawMetalGear);
 
   context.fillStyle = "#193b35";
   context.beginPath();
@@ -1641,7 +1830,7 @@ function renderGame(time) {
   drawUnderwaterLighting(seconds);
   drawGimbalMechanism();
   drawGearConnections();
-  if (state === "ready") drawAncientGyroscopes(seconds);
+  if (state === "ready" && !isTutorialLevel()) drawAncientGyroscopes(seconds);
   drawFloatingParticles(seconds);
   drawPlayer(seconds);
 }
@@ -1652,6 +1841,7 @@ function gameLoop(time) {
   updateGimbal(delta);
   updateCannonBallast(delta);
   updateTiltingPlatform(delta);
+  updateTutorial(delta);
   if (state === "playing") updateGame(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
@@ -1763,6 +1953,7 @@ function handleInput(event) {
             ring.angularVelocity + (deltaAngle * gimbalPhysics.driveTorque) / ring.inertia,
           ),
         );
+        registerTutorialCounterTurn(deltaAngle);
         gimbalDrag.moved = true;
       }
       gimbalDrag.lastAngle = pointerAngle;
@@ -1851,6 +2042,11 @@ function getCanvasPoint(event) {
 }
 
 function interactWithGear(event) {
+  if (isTutorialLevel()) {
+    message.textContent = "This lesson uses the single Outer ring and the tilting platform.";
+    controlHelp.textContent = "Use the Outer ring and cannonball ballast to stabilize the tutorial platform.";
+    return;
+  }
   const point = getCanvasPoint(event);
   const gearIndex = puzzleGears.findIndex(
     (candidate) => Math.hypot(point.x - candidate.x, point.y - candidate.y) <= candidate.radius + 9,
@@ -1866,17 +2062,29 @@ function interactWithGear(event) {
 function selectLevel(levelId) {
   if (!levels[levelId] || state === "playing") return;
   selectedLevelId = levelId;
+  resetMechanism(false);
   for (const button of levelSelector.querySelectorAll("[data-level]")) {
     const isSelected = button.dataset.level === levelId;
     button.classList.toggle("is-selected", isSelected);
     button.setAttribute("aria-pressed", String(isSelected));
   }
   statusLabel.textContent = levels[levelId].status;
-  message.textContent = `${levels[levelId].intro} Click the platform to shift cannonball ballast.`;
+  updateLevelInterface();
+  message.textContent = isTutorialLevel()
+    ? "Begin the lesson to watch the platform and cannonball ballast respond."
+    : `${levels[levelId].intro} Click the platform to shift cannonball ballast.`;
+  controlHelp.textContent = isTutorialLevel()
+    ? "Begin the lesson to follow the three balance steps. Only the Outer ring is needed here."
+    : "Select a ring or gear; the connected gear train follows its ratio and direction.";
   updatePuzzleDisplay();
 }
 
 function updatePuzzleDisplay() {
+  if (isTutorialLevel()) {
+    renderTutorialGuide();
+    return 0;
+  }
+  scoreCaption.textContent = "GEARS ALIGNED";
   const aligned = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
   scoreLabel.textContent = `${aligned} / ${puzzleGears.length}`;
   return aligned;

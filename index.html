@@ -20,7 +20,7 @@
           <h1>Galleon <span>Gyroscope</span></h1>
         </div>
         <div class="score-card" aria-live="polite">
-          <span class="score-label">GEARS ALIGNED</span>
+          <span id="score-caption" class="score-label">GEARS ALIGNED</span>
           <strong id="score">0 / 4</strong>
         </div>
       </header>
@@ -64,6 +64,22 @@
         </div>
       </section>
 
+      <section id="tutorial-guide" class="tutorial-guide" aria-labelledby="tutorial-heading" hidden>
+        <div class="tutorial-topline">
+          <p class="section-eyebrow">CAPTAIN'S BEGINNER LESSON</p>
+          <strong id="tutorial-progress">READY</strong>
+        </div>
+        <h2 id="tutorial-heading">Steady the sunken galleon</h2>
+        <p id="tutorial-instruction" aria-live="polite">
+          Activate the mechanism to begin. Watch how the shifting cannonball changes the platform's balance.
+        </p>
+        <ol class="tutorial-checklist">
+          <li data-tutorial-step="1">Observe the cannonball drift to port and the platform lean.</li>
+          <li data-tutorial-step="2">Move the cannonball back to the center socket.</li>
+          <li data-tutorial-step="3">Counter-rotate the Outer ring and wait for STABLE.</li>
+        </ol>
+      </section>
+
       <section class="puzzle-console" aria-labelledby="puzzle-console-title">
         <div class="puzzle-console-heading">
           <div>
@@ -79,24 +95,24 @@
             <legend>Gimbal rings</legend>
             <p class="control-hint">Choose a ring, then rotate it counterclockwise or clockwise.</p>
             <div id="ring-controls" class="ring-control-list">
-              <div class="ring-control">
+              <div class="ring-control" data-ring-row="0">
                 <button class="ring-select is-selected" type="button" data-ring-select="0" aria-pressed="true" title="Select the Outer ring. Its linked gear ratio is 1:1.">Outer</button>
                 <button class="turn-control" type="button" data-ring-turn="0" data-direction="-1" aria-label="Rotate Outer ring counterclockwise" title="Turn the Outer ring counterclockwise.">↺</button>
                 <button class="turn-control" type="button" data-ring-turn="0" data-direction="1" aria-label="Rotate Outer ring clockwise" title="Turn the Outer ring clockwise.">↻</button>
               </div>
-              <div class="ring-control">
+              <div class="ring-control" data-ring-row="1">
                 <button class="ring-select" type="button" data-ring-select="1" aria-pressed="false" title="Select the Middle ring. Its linked gear ratio is 3:2.">Middle</button>
                 <button class="turn-control" type="button" data-ring-turn="1" data-direction="-1" aria-label="Rotate Middle ring counterclockwise" title="Turn the Middle ring counterclockwise.">↺</button>
                 <button class="turn-control" type="button" data-ring-turn="1" data-direction="1" aria-label="Rotate Middle ring clockwise" title="Turn the Middle ring clockwise.">↻</button>
               </div>
-              <div class="ring-control">
+              <div class="ring-control" data-ring-row="2">
                 <button class="ring-select" type="button" data-ring-select="2" aria-pressed="false" title="Select the Inner ring. Its linked gear ratio is 3:4.">Inner</button>
                 <button class="turn-control" type="button" data-ring-turn="2" data-direction="-1" aria-label="Rotate Inner ring counterclockwise" title="Turn the Inner ring counterclockwise.">↺</button>
                 <button class="turn-control" type="button" data-ring-turn="2" data-direction="1" aria-label="Rotate Inner ring clockwise" title="Turn the Inner ring clockwise.">↻</button>
               </div>
             </div>
           </fieldset>
-          <fieldset class="control-bank">
+          <fieldset class="control-bank" data-control-bank="gear-train">
             <legend>Brass gear train</legend>
             <p class="control-hint">Turn a gear; meshed neighbors follow in the opposite direction.</p>
             <div id="gear-controls" class="gear-control-list">
@@ -112,7 +128,7 @@
           </fieldset>
         </div>
         <div class="mechanism-actions">
-          <p>Goal: align all four gear markers at 0°.</p>
+          <p id="mechanism-goal">Goal: align all four gear markers at 0°.</p>
           <div class="mechanism-action-buttons">
             <button id="mechanism-activate" class="button button-primary" type="button" title="Activate the mechanism and begin exploring.">Activate mechanism</button>
             <button id="mechanism-reset" class="button button-secondary" type="button" title="Return the rings, gears, ballast, and platform to their starting positions.">Reset mechanism</button>

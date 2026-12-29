@@ -378,6 +378,105 @@ canvas:focus-visible {
   font-size: 10px;
 }
 
+.tutorial-guide {
+  margin-top: 15px;
+  padding: 17px 19px;
+  border: 1px solid rgba(123, 194, 179, 0.3);
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(91, 166, 152, 0.13), transparent 48%),
+    linear-gradient(135deg, rgba(14, 43, 48, 0.96), rgba(11, 28, 35, 0.97));
+}
+
+.tutorial-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tutorial-topline .section-eyebrow {
+  margin: 0;
+  color: #8bc6b6;
+}
+
+.tutorial-topline strong {
+  color: #f0d48e;
+  font-size: 9px;
+  letter-spacing: 0.13em;
+}
+
+.tutorial-guide h2 {
+  margin: 8px 0 5px;
+  color: #f2e4c4;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.tutorial-guide > p {
+  max-width: 760px;
+  margin: 0;
+  color: #c0d0c8;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tutorial-checklist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 13px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lesson;
+}
+
+.tutorial-checklist li {
+  position: relative;
+  min-height: 45px;
+  padding: 9px 9px 9px 30px;
+  border: 1px solid rgba(168, 193, 176, 0.12);
+  border-radius: 6px;
+  color: #91a29c;
+  background: rgba(3, 16, 22, 0.32);
+  font-size: 9px;
+  line-height: 1.4;
+  counter-increment: lesson;
+}
+
+.tutorial-checklist li::before {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border: 1px solid rgba(224, 194, 121, 0.4);
+  border-radius: 50%;
+  color: #c1a96e;
+  content: counter(lesson);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.tutorial-checklist li.is-current {
+  border-color: rgba(128, 199, 183, 0.5);
+  color: #e3e7d7;
+  background: rgba(52, 112, 99, 0.2);
+}
+
+.tutorial-checklist li.is-complete {
+  color: #b7c8b7;
+}
+
+.tutorial-checklist li.is-complete::before {
+  border-color: #82c5a1;
+  color: #a4e0b7;
+  content: "✓";
+}
+
 .message {
   margin: 0;
   color: #c0b49a;
@@ -708,6 +807,14 @@ canvas:focus-visible {
   }
 
   .puzzle-console-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tutorial-guide {
+    padding: 14px;
+  }
+
+  .tutorial-checklist {
     grid-template-columns: 1fr;
   }
 
