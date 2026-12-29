@@ -36,6 +36,7 @@
           >
             Your browser does not support the HTML canvas element.
           </canvas>
+          <div id="mechanism-tooltip" class="mechanism-tooltip" role="tooltip" hidden></div>
           <div class="canvas-badge" aria-hidden="true">
             <span class="status-dot"></span>
             <span id="game-status">WRECKED WATERS</span>
@@ -59,6 +60,62 @@
             <button id="restart-button" class="button button-secondary" type="button">
               <span aria-hidden="true">↻</span> Restart
             </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="puzzle-console" aria-labelledby="puzzle-console-title">
+        <div class="puzzle-console-heading">
+          <div>
+            <p class="section-eyebrow">MECHANISM WORKSHOP</p>
+            <h2 id="puzzle-console-title">Gyroscope controls</h2>
+          </div>
+          <p id="control-help" class="control-help" aria-live="polite">
+            Select a ring, turn it with the controls or drag it on the canvas, then align all four gear markers.
+          </p>
+        </div>
+        <div class="puzzle-console-grid">
+          <fieldset class="control-bank">
+            <legend>Gimbal rings</legend>
+            <p class="control-hint">Choose a ring, then rotate it counterclockwise or clockwise.</p>
+            <div id="ring-controls" class="ring-control-list">
+              <div class="ring-control">
+                <button class="ring-select is-selected" type="button" data-ring-select="0" aria-pressed="true" title="Select the Outer ring. Its linked gear ratio is 1:1.">Outer</button>
+                <button class="turn-control" type="button" data-ring-turn="0" data-direction="-1" aria-label="Rotate Outer ring counterclockwise" title="Turn the Outer ring counterclockwise.">↺</button>
+                <button class="turn-control" type="button" data-ring-turn="0" data-direction="1" aria-label="Rotate Outer ring clockwise" title="Turn the Outer ring clockwise.">↻</button>
+              </div>
+              <div class="ring-control">
+                <button class="ring-select" type="button" data-ring-select="1" aria-pressed="false" title="Select the Middle ring. Its linked gear ratio is 3:2.">Middle</button>
+                <button class="turn-control" type="button" data-ring-turn="1" data-direction="-1" aria-label="Rotate Middle ring counterclockwise" title="Turn the Middle ring counterclockwise.">↺</button>
+                <button class="turn-control" type="button" data-ring-turn="1" data-direction="1" aria-label="Rotate Middle ring clockwise" title="Turn the Middle ring clockwise.">↻</button>
+              </div>
+              <div class="ring-control">
+                <button class="ring-select" type="button" data-ring-select="2" aria-pressed="false" title="Select the Inner ring. Its linked gear ratio is 3:4.">Inner</button>
+                <button class="turn-control" type="button" data-ring-turn="2" data-direction="-1" aria-label="Rotate Inner ring counterclockwise" title="Turn the Inner ring counterclockwise.">↺</button>
+                <button class="turn-control" type="button" data-ring-turn="2" data-direction="1" aria-label="Rotate Inner ring clockwise" title="Turn the Inner ring clockwise.">↻</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="control-bank">
+            <legend>Brass gear train</legend>
+            <p class="control-hint">Turn a gear; meshed neighbors follow in the opposite direction.</p>
+            <div id="gear-controls" class="gear-control-list">
+              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="-1" title="Turn Gear 1 counterclockwise; connected gears follow.">1 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="0" data-direction="1" title="Turn Gear 1 clockwise; connected gears follow.">1 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="-1" title="Turn Gear 2 counterclockwise; connected gears follow.">2 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="1" data-direction="1" title="Turn Gear 2 clockwise; connected gears follow.">2 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="-1" title="Turn Gear 3 counterclockwise; connected gears follow.">3 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="2" data-direction="1" title="Turn Gear 3 clockwise; connected gears follow.">3 ↻</button>
+              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="-1" title="Turn Gear 4 counterclockwise; connected gears follow.">4 ↺</button>
+              <button class="gear-turn" type="button" data-gear-turn="3" data-direction="1" title="Turn Gear 4 clockwise; connected gears follow.">4 ↻</button>
+            </div>
+          </fieldset>
+        </div>
+        <div class="mechanism-actions">
+          <p>Goal: align all four gear markers at 0°.</p>
+          <div class="mechanism-action-buttons">
+            <button id="mechanism-activate" class="button button-primary" type="button" title="Activate the mechanism and begin exploring.">Activate mechanism</button>
+            <button id="mechanism-reset" class="button button-secondary" type="button" title="Return the rings, gears, ballast, and platform to their starting positions.">Reset mechanism</button>
           </div>
         </div>
       </section>

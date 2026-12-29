@@ -3,12 +3,18 @@ const context = canvas.getContext("2d");
 const scoreLabel = document.querySelector("#score");
 const message = document.querySelector("#message");
 const statusLabel = document.querySelector("#game-status");
+const mechanismTooltip = document.querySelector("#mechanism-tooltip");
+const controlHelp = document.querySelector("#control-help");
 const balanceBadge = document.querySelector(".balance-badge");
 const platformStatusLabel = document.querySelector("#platform-status");
 const platformAngleLabel = document.querySelector("#platform-angle");
 const startButton = document.querySelector("#start-button");
 const startLabel = document.querySelector("#start-label");
 const restartButton = document.querySelector("#restart-button");
+const mechanismActivateButton = document.querySelector("#mechanism-activate");
+const mechanismResetButton = document.querySelector("#mechanism-reset");
+const ringControls = document.querySelector("#ring-controls");
+const gearControls = document.querySelector("#gear-controls");
 const levelSelector = document.querySelector("#level-selector");
 const creditsButton = document.querySelector("#credits-button");
 const creditsDialog = document.querySelector("#credits-dialog");
@@ -180,6 +186,9 @@ function startGame() {
   message.textContent = aligned === puzzleGears.length
     ? "The gyroscope hums to life. The galleon stirs!"
     : "Move with arrows/WASD. Turn rings with Q/E or shift ballast on the platform.";
+  controlHelp.textContent = aligned === puzzleGears.length
+    ? "The mechanism is aligned. Use the ring and gear controls to explore its linked motion."
+    : "Mechanism active. Select a ring or gear; the linked train follows each turn.";
   startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
@@ -187,6 +196,15 @@ function startGame() {
 }
 
 function restartGame() {
+  resetMechanism(false);
+  startButton.disabled = false;
+  setLevelSelectionDisabled(false);
+  startLabel.textContent = "Begin voyage";
+  state = "ready";
+  startGame();
+}
+
+function resetMechanism(announce = true) {
   puzzleGears.forEach((gear, index) => {
     gear.step = [1, 3, 1, 3][index];
     gear.angle = gear.step * gearStepAngle;
@@ -210,15 +228,19 @@ function restartGame() {
   tiltPlatform.targetAngle = 0;
   updatePlatformIndicator("stable");
   selectedRingIndex = 0;
+  syncRingControlSelection();
   gimbalDrag = null;
   suppressNextClick = false;
   ballastDrag = null;
   updatePuzzleDisplay();
-  startButton.disabled = false;
-  setLevelSelectionDisabled(false);
-  startLabel.textContent = "Begin voyage";
-  state = "ready";
-  startGame();
+  mechanismTooltip.hidden = true;
+  if (announce) {
+    statusLabel.textContent = state === "playing"
+      ? `UNDER WAY · ${levels[selectedLevelId].status}`
+      : levels[selectedLevelId].status;
+    controlHelp.textContent = "Mechanism reset. Select a ring, turn the train, and align all four markers at 0°.";
+    message.textContent = "Rings, gears, ballast, and platform reset to their starting positions.";
+  }
 }
 
 function resetGearTrain() {
@@ -662,10 +684,10 @@ function applyGearTrainDelta(masterDelta) {
   }
 }
 
-function rotateGearTrainFromGear(gearIndex) {
+function rotateGearTrainFromGear(gearIndex, direction = 1) {
   const gear = puzzleGears[gearIndex];
   const meshDirection = gearIndex % 2 === 0 ? 1 : -1;
-  const masterDelta = gearStepAngle * meshDirection * gear.teeth / puzzleGears[0].teeth;
+  const masterDelta = gearStepAngle * meshDirection * gear.teeth * direction / puzzleGears[0].teeth;
   gearTrain.activeTimer = 0.8;
   gearTrain.activeRingIndex = -1;
   gearTrain.activeGearIndex = gearIndex;
@@ -1045,7 +1067,7 @@ function getGimbalRingAt(point) {
 }
 
 function rotateGimbalRing(index, amount) {
-  selectedRingIndex = index;
+  selectGimbalRing(index, false);
   const ring = gimbalRings[index];
   const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
   const torqueImpulse = amount * gimbalPhysics.driveTorque;
@@ -1057,6 +1079,93 @@ function rotateGimbalRing(index, amount) {
     ),
   );
   message.textContent = `${ring.name} ring drives the linked train at ${coupling.ratioLabel}; meshed gears turn in opposite directions.`;
+  controlHelp.textContent = `${ring.name} ring turning at ${coupling.ratioLabel}. Its rotation transfers through the connected gear train.`;
+}
+
+function selectGimbalRing(index, announce = true) {
+  if (!gimbalRings[index]) return;
+  selectedRingIndex = index;
+  syncRingControlSelection();
+  if (announce) {
+    const ring = gimbalRings[index];
+    const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
+    controlHelp.textContent = `${ring.name} ring selected. Drag it or use ↺/↻ controls; linked ratio ${coupling.ratioLabel}, opposite direction.`;
+    message.textContent = `${ring.name} ring selected. Drag to turn it or use the controls below.`;
+  }
+}
+
+function syncRingControlSelection() {
+  for (const button of ringControls.querySelectorAll("[data-ring-select]")) {
+    const isSelected = Number(button.dataset.ringSelect) === selectedRingIndex;
+    button.classList.toggle("is-selected", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  }
+}
+
+function operateGearTrain(gearIndex, direction = 1) {
+  rotateGearTrainFromGear(gearIndex, direction);
+  const aligned = updatePuzzleDisplay();
+  if (puzzleSolved) {
+    statusLabel.textContent = "GYROSCOPE ALIGNED";
+    message.textContent = "All four gear markers align. The gyroscope hums to life!";
+    controlHelp.textContent = "Solved: all four gear markers are at 0°. Reset to try the mechanism again.";
+    return;
+  }
+
+  statusLabel.textContent = state === "playing"
+    ? `UNDER WAY · ${levels[selectedLevelId].status}`
+    : levels[selectedLevelId].status;
+  const turnDirection = direction > 0 ? "clockwise" : "counterclockwise";
+  const ratio = getGearMeshRatioLabel(gearIndex);
+  message.textContent = `Gear ${gearIndex + 1} turned ${turnDirection}; connected gears follow at ${ratio}. ${aligned} of 4 markers aligned.`;
+  controlHelp.textContent = `Gear ${gearIndex + 1} turned ${turnDirection}. Neighbors reverse through the ${ratio} tooth ratio.`;
+}
+
+function handlePuzzleControlClick(event) {
+  const ringSelect = event.target.closest("[data-ring-select]");
+  if (ringSelect && ringControls.contains(ringSelect)) {
+    selectGimbalRing(Number(ringSelect.dataset.ringSelect));
+    return;
+  }
+
+  const ringTurn = event.target.closest("[data-ring-turn]");
+  if (ringTurn && ringControls.contains(ringTurn)) {
+    const ringIndex = Number(ringTurn.dataset.ringTurn);
+    const direction = Number(ringTurn.dataset.direction);
+    rotateGimbalRing(ringIndex, direction * Math.PI / 4);
+    return;
+  }
+
+  const gearTurn = event.target.closest("[data-gear-turn]");
+  if (gearTurn && gearControls.contains(gearTurn)) {
+    operateGearTrain(
+      Number(gearTurn.dataset.gearTurn),
+      Number(gearTurn.dataset.direction),
+    );
+  }
+}
+
+function activateMechanism() {
+  if (state !== "playing") {
+    startGame();
+    controlHelp.textContent = "Mechanism active. Turn rings or gears to align all four markers at 0°.";
+    return;
+  }
+
+  controlHelp.textContent = puzzleSolved
+    ? "The mechanism is active and aligned. Use Reset mechanism to start over."
+    : "The mechanism is active. Turn rings or gears to align all four markers at 0°.";
+  message.textContent = puzzleSolved
+    ? "The gyroscope is already active and aligned."
+    : "The mechanism is active. Keep turning the linked train until all markers align.";
+}
+
+function getGearMeshRatioLabel(gearIndex) {
+  const neighborIndex = gearIndex < puzzleGears.length - 1 ? gearIndex + 1 : gearIndex - 1;
+  const gear = puzzleGears[gearIndex];
+  const neighbor = puzzleGears[neighborIndex];
+  const divisor = getGreatestCommonDivisor(gear.teeth, neighbor.teeth);
+  return `${gear.teeth / divisor}:${neighbor.teeth / divisor}`;
 }
 
 function drawUnderwaterLighting(time) {
@@ -1577,8 +1686,7 @@ function handleInput(event) {
     if (movementKeys.includes(key)) keys.add(key);
     if (key === " " && state !== "playing") startGame();
     if (["1", "2", "3"].includes(key)) {
-      selectedRingIndex = Number(key) - 1;
-      message.textContent = `${gimbalRings[selectedRingIndex].name} ring selected. Press Q or E to turn it.`;
+      selectGimbalRing(Number(key) - 1);
     }
     if (key === "q" || key === "e") rotateGimbalRing(selectedRingIndex, key === "e" ? Math.PI / 4 : -Math.PI / 4);
     if (key === "[" || key === "]") cycleCannonBallast(key === "]" ? 1 : -1);
@@ -1595,6 +1703,11 @@ function handleInput(event) {
     return;
   }
 
+  if (event.type === "pointerleave") {
+    if (!gimbalDrag && !ballastDrag) mechanismTooltip.hidden = true;
+    return;
+  }
+
   if (event.currentTarget !== canvas) return;
 
   if (event.type === "pointerdown") {
@@ -1602,7 +1715,7 @@ function handleInput(event) {
     const point = getCanvasPoint(event);
     const ringIndex = getGimbalRingAt(point);
     if (ringIndex >= 0) {
-      selectedRingIndex = ringIndex;
+      selectGimbalRing(ringIndex, false);
       gimbalDrag = {
         ringIndex,
         lastAngle: Math.atan2(point.y - gimbalCenter.y, point.x - gimbalCenter.x),
@@ -1612,6 +1725,7 @@ function handleInput(event) {
       };
       canvas.setPointerCapture(event.pointerId);
       message.textContent = `Dragging the ${gimbalRings[ringIndex].name.toLowerCase()} ring.`;
+      controlHelp.textContent = `Dragging the ${gimbalRings[ringIndex].name} ring. Move around its center to rotate the linked train.`;
       return;
     }
 
@@ -1624,6 +1738,7 @@ function handleInput(event) {
       };
       canvas.setPointerCapture(event.pointerId);
       message.textContent = "Drag the cannonball ballast along the wooden rail.";
+      controlHelp.textContent = "Cannonball ballast selected. Drag between the marked rail positions to tilt the platform.";
     }
     return;
   }
@@ -1664,12 +1779,29 @@ function handleInput(event) {
       return;
     }
 
-    const overRing = getGimbalRingAt(point) >= 0;
-    const overBallastRail = getBallastLaneAt(point) >= 0;
-    const overGear = puzzleGears.some(
+    const ringIndex = getGimbalRingAt(point);
+    const laneIndex = getBallastLaneAt(point);
+    const gearIndex = puzzleGears.findIndex(
       (gear) => Math.hypot(point.x - gear.x, point.y - gear.y) <= gear.radius + 8,
     );
-    canvas.style.cursor = overRing || overBallastRail || overGear ? "grab" : "default";
+    canvas.style.cursor = ringIndex >= 0 || laneIndex >= 0 || gearIndex >= 0 ? "grab" : "default";
+    if (ringIndex >= 0) {
+      const ring = gimbalRings[ringIndex];
+      const coupling = ringGearCouplings[ringIndex];
+      showMechanismTooltip(
+        point,
+        `${ring.name} ring · click or drag to rotate. Linked ratio ${coupling.ratioLabel}; gears reverse.`,
+      );
+    } else if (gearIndex >= 0) {
+      showMechanismTooltip(
+        point,
+        `Gear ${gearIndex + 1} · click to turn the linked train. ${getGearMeshRatioLabel(gearIndex)} tooth ratio; neighbors reverse.`,
+      );
+    } else if (laneIndex >= 0) {
+      showMechanismTooltip(point, "Cannonball ballast · click a socket or drag along the rail to shift the platform balance.");
+    } else {
+      mechanismTooltip.hidden = true;
+    }
     return;
   }
 
@@ -1680,12 +1812,24 @@ function handleInput(event) {
     suppressNextClick = wasGimbalDragged || wasBallastDragged;
     gimbalDrag = null;
     ballastDrag = null;
-    if (wasGimbalDragged) message.textContent = `${draggedRingName} ring repositioned.`;
+    if (wasGimbalDragged) {
+      message.textContent = `${draggedRingName} ring repositioned.`;
+      controlHelp.textContent = `${draggedRingName} ring rotated; its linked gear train is responding.`;
+    }
     if (wasBallastDragged) {
       message.textContent = `Cannonball ballast moving to ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
+      controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[cannonBallast.laneIndex]}; the platform will rebalance.`;
     }
+    if (!gimbalDrag && !ballastDrag) mechanismTooltip.hidden = true;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
+}
+
+function showMechanismTooltip(point, text) {
+  mechanismTooltip.textContent = text;
+  mechanismTooltip.style.left = `${Math.max(14, Math.min(86, (point.x / width) * 100))}%`;
+  mechanismTooltip.style.top = `${Math.max(18, Math.min(82, (point.y / height) * 100))}%`;
+  mechanismTooltip.hidden = false;
 }
 
 function getCanvasPoint(event) {
@@ -1706,17 +1850,7 @@ function interactWithGear(event) {
     return;
   }
 
-  rotateGearTrainFromGear(gearIndex);
-  const aligned = updatePuzzleDisplay();
-  if (puzzleSolved) {
-    statusLabel.textContent = "GYROSCOPE ALIGNED";
-    message.textContent = "All four gear markers align. The gyroscope hums to life!";
-  } else {
-    statusLabel.textContent = state === "playing"
-      ? `UNDER WAY · ${levels[selectedLevelId].status}`
-      : levels[selectedLevelId].status;
-    message.textContent = `Gear ${gearIndex + 1} turned its neighbors through the linked train. ${aligned} of 4 markers aligned.`;
-  }
+  operateGearTrain(gearIndex);
 }
 
 function selectLevel(levelId) {
@@ -1733,7 +1867,7 @@ function selectLevel(levelId) {
 }
 
 function updatePuzzleDisplay() {
-  const aligned = puzzleGears.filter((gear) => gear.step === 0).length;
+  const aligned = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
   scoreLabel.textContent = `${aligned} / ${puzzleGears.length}`;
   return aligned;
 }
@@ -1747,6 +1881,10 @@ function setLevelSelectionDisabled(disabled) {
 function initializeGame() {
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", restartGame);
+  mechanismActivateButton.addEventListener("click", activateMechanism);
+  mechanismResetButton.addEventListener("click", () => resetMechanism());
+  ringControls.addEventListener("click", handlePuzzleControlClick);
+  gearControls.addEventListener("click", handlePuzzleControlClick);
   levelSelector.addEventListener("click", handleInput);
   creditsButton.addEventListener("click", () => creditsDialog.showModal());
   closeCreditsButton.addEventListener("click", () => creditsDialog.close());
@@ -1758,8 +1896,10 @@ function initializeGame() {
   canvas.addEventListener("pointermove", handleInput);
   canvas.addEventListener("pointerup", handleInput);
   canvas.addEventListener("pointercancel", handleInput);
+  canvas.addEventListener("pointerleave", handleInput);
 
   resetGame();
+  syncRingControlSelection();
   selectLevel(selectedLevelId);
   updatePlatformIndicator("stable");
   renderGame(0);
