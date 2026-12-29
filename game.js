@@ -273,6 +273,13 @@ function resetMechanism(announce = true) {
   renderTutorialGuide();
   hideMechanismTooltip();
   if (announce) {
+    if (isTutorialLevel()) {
+      state = "ready";
+      resetGame();
+      startButton.disabled = false;
+      setLevelSelectionDisabled(false);
+      startLabel.textContent = "Begin voyage";
+    }
     statusLabel.textContent = isTutorialLevel()
       ? "TUTORIAL · READY"
       : state === "playing"
@@ -397,7 +404,7 @@ function updateTutorial(delta) {
       tutorialShiftStarted = true;
       shiftCannonBallast(0);
     }
-    if (cannonBallast.laneIndex === 0 && !cannonBallast.isMoving) {
+    if (tutorialShiftStarted && !cannonBallast.isMoving) {
       setTutorialStep(2);
     }
   } else if (tutorialStep === 2) {
@@ -529,6 +536,7 @@ function shiftCannonBallast(laneIndex) {
   cannonBallast.targetPosition = cannonBallast.positions[laneIndex];
   cannonBallast.isMoving = true;
   cannonBallast.feedbackTimer = 0;
+  if (isTutorialLevel() && tutorialStep === 1) tutorialShiftStarted = true;
   message.textContent = `Cannonball ballast shifting to ${cannonBallast.labels[laneIndex]}.`;
   controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[laneIndex]}; watch the platform angle and balance indicator.`;
 }
