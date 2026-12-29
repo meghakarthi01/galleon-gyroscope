@@ -3,6 +3,9 @@ const context = canvas.getContext("2d");
 const scoreLabel = document.querySelector("#score");
 const message = document.querySelector("#message");
 const statusLabel = document.querySelector("#game-status");
+const balanceBadge = document.querySelector(".balance-badge");
+const platformStatusLabel = document.querySelector("#platform-status");
+const platformAngleLabel = document.querySelector("#platform-angle");
 const startButton = document.querySelector("#start-button");
 const startLabel = document.querySelector("#start-label");
 const restartButton = document.querySelector("#restart-button");
@@ -103,6 +106,15 @@ const gimbalRings = [
   },
 ];
 const gimbalBall = { x: gimbalCenter.x, y: gimbalCenter.y };
+const tiltPlatform = {
+  angle: 0,
+  angularVelocity: 0,
+  targetAngle: 0,
+  inertia: 1.5,
+  limit: 24 * Math.PI / 180,
+  status: "stable",
+  pivotY: 373,
+};
 const deckObstacles = [
   { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
   { type: "rect", label: "gyroscope base", x: 425, y: 340, width: 110, height: 28 },
@@ -155,6 +167,10 @@ function restartGame() {
     ring.angularVelocity = 0;
     ring.precessionVelocity = 0;
   });
+  tiltPlatform.angle = 0;
+  tiltPlatform.angularVelocity = 0;
+  tiltPlatform.targetAngle = 0;
+  updatePlatformIndicator("stable");
   selectedRingIndex = 0;
   gimbalDrag = null;
   suppressNextClick = false;
@@ -409,6 +425,58 @@ function updateGimbal(delta) {
   gimbalBall.y += (targetY - gimbalBall.y) * ballastResponse;
 }
 
+function updateTiltingPlatform(delta) {
+  const ringMomentum = gimbalRings.reduce(
+    (momentum, ring, index) => momentum + ring.angularVelocity * [0.55, 0.3, 0.15][index],
+    0,
+  );
+  const ballastOffset = gimbalBall.x - gimbalCenter.x;
+  tiltPlatform.targetAngle = Math.max(
+    -tiltPlatform.limit,
+    Math.min(tiltPlatform.limit, ballastOffset * 0.018 + ringMomentum * 0.055),
+  );
+
+  const restoringStrength = 9;
+  const damping = 5.8;
+  const acceleration = (
+    (tiltPlatform.targetAngle - tiltPlatform.angle) * restoringStrength
+    - tiltPlatform.angularVelocity * damping
+  ) / tiltPlatform.inertia;
+  tiltPlatform.angularVelocity = Math.max(
+    -1.6,
+    Math.min(1.6, tiltPlatform.angularVelocity + acceleration * delta),
+  );
+
+  const nextAngle = tiltPlatform.angle + tiltPlatform.angularVelocity * delta;
+  if (Math.abs(nextAngle) >= tiltPlatform.limit) {
+    tiltPlatform.angle = Math.sign(nextAngle) * tiltPlatform.limit;
+    if (Math.sign(tiltPlatform.angularVelocity) === Math.sign(nextAngle)) {
+      tiltPlatform.angularVelocity = 0;
+    }
+  } else {
+    tiltPlatform.angle = nextAngle;
+  }
+
+  const absoluteAngle = Math.abs(tiltPlatform.angle);
+  const balance = absoluteAngle < 0.08 ? "stable" : absoluteAngle < 0.25 ? "tilted" : "dangerous";
+  updatePlatformIndicator(balance);
+}
+
+function updatePlatformIndicator(balance) {
+  const changed = tiltPlatform.status !== balance;
+  tiltPlatform.status = balance;
+  balanceBadge.dataset.balance = balance;
+  platformStatusLabel.textContent = balance.toUpperCase();
+  const degrees = Math.round(tiltPlatform.angle * 180 / Math.PI);
+  platformAngleLabel.textContent = `${degrees > 0 ? "+" : ""}${degrees}° / ±24°`;
+
+  if (changed) {
+    if (balance === "stable") message.textContent = "The wooden platform is stable; the ballast is centered.";
+    else if (balance === "tilted") message.textContent = "The platform is tilted. Let the ballast settle or counter-rotate a ring.";
+    else message.textContent = "Danger: the platform is unbalanced and nearing its tilt limit!";
+  }
+}
+
 function drawGimbalRing(ring, index) {
   context.save();
   context.translate(gimbalCenter.x, gimbalCenter.y);
@@ -480,9 +548,87 @@ function drawBallastWeight() {
   context.fillRect(gimbalBall.x - 8, gimbalBall.y - 10, 5, 3);
 }
 
+function drawTiltingPlatform() {
+  context.save();
+  context.translate(gimbalCenter.x, tiltPlatform.pivotY);
+  context.rotate(tiltPlatform.angle);
+  context.fillStyle = "rgba(12, 19, 19, 0.5)";
+  context.beginPath();
+  context.ellipse(0, 20, 128, 15, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#34251d";
+  context.strokeStyle = "#211b18";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-117, -14);
+  context.lineTo(117, -14);
+  context.lineTo(104, 20);
+  context.lineTo(-104, 20);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  const wood = context.createLinearGradient(0, -16, 0, 20);
+  wood.addColorStop(0, "#c28b4d");
+  wood.addColorStop(1, "#75492d");
+  context.fillStyle = wood;
+  context.beginPath();
+  context.moveTo(-112, -15);
+  context.lineTo(112, -15);
+  context.lineTo(99, 11);
+  context.lineTo(-99, 11);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#edc16c";
+  context.lineWidth = 3;
+  context.stroke();
+
+  context.strokeStyle = "rgba(54, 35, 23, 0.85)";
+  context.lineWidth = 3;
+  for (const seamX of [-70, -35, 35, 70]) {
+    context.beginPath();
+    context.moveTo(seamX, -14);
+    context.lineTo(seamX * 0.88, 10);
+    context.stroke();
+  }
+  context.strokeStyle = "rgba(231, 184, 101, 0.75)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-98, -6);
+  context.lineTo(-78, -8);
+  context.moveTo(81, 3);
+  context.lineTo(96, 1);
+  context.stroke();
+
+  context.fillStyle = "#273a37";
+  context.strokeStyle = "#d5b568";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.roundRect(-15, -10, 30, 13, 6);
+  context.fill();
+  context.stroke();
+  context.fillStyle = "#f0d483";
+  context.beginPath();
+  context.arc(-Math.max(-8, Math.min(8, tiltPlatform.angle / tiltPlatform.limit * 8)), -3.5, 4, 0, Math.PI * 2);
+  context.fill();
+
+  for (const boltX of [-105, 105]) {
+    context.fillStyle = "#e3c370";
+    context.beginPath();
+    context.arc(boltX, -2, 4, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
 function drawGimbalMechanism() {
   const baseY = 337;
+  drawTiltingPlatform();
   context.save();
+  context.translate(gimbalCenter.x, tiltPlatform.pivotY);
+  context.rotate(tiltPlatform.angle);
+  context.translate(-gimbalCenter.x, -tiltPlatform.pivotY);
   context.fillStyle = "rgba(12, 19, 19, 0.48)";
   context.beginPath();
   context.ellipse(gimbalCenter.x, 356, 92, 12, 0, 0, Math.PI * 2);
@@ -1063,6 +1209,7 @@ function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
   updateGimbal(delta);
+  updateTiltingPlatform(delta);
   if (state === "playing") updateGame(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
