@@ -522,7 +522,15 @@ canvas:focus-visible {
   font-weight: 600;
 }
 
-.engine-room-heading > strong {
+.engine-room-indicators {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.engine-room-indicators > strong {
   flex: 0 0 auto;
   padding: 6px 8px;
   border: 1px solid rgba(213, 180, 105, 0.3);
@@ -531,6 +539,17 @@ canvas:focus-visible {
   background: rgba(36, 31, 21, 0.45);
   font-size: 9px;
   letter-spacing: 0.08em;
+}
+
+.engine-room-indicators > #engine-jolt-status {
+  border-color: rgba(195, 131, 79, 0.28);
+  color: #b7c5ad;
+}
+
+.engine-room-indicators > #engine-jolt-status.is-warning {
+  border-color: rgba(232, 153, 85, 0.62);
+  color: #ffd094;
+  background: rgba(116, 56, 32, 0.32);
 }
 
 .engine-objective-grid {
@@ -572,6 +591,12 @@ canvas:focus-visible {
   color: #bdc9bd;
   font-size: 10px;
   line-height: 1.5;
+}
+
+.engine-room-objectives > .engine-room-hint {
+  margin-top: 5px;
+  color: #9dac9f;
+  font-size: 9px;
 }
 
 .engine-ballast-controls {

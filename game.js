@@ -46,6 +46,7 @@ const engineGearStatus = document.querySelector("#engine-gear-status");
 const enginePrimaryStatus = document.querySelector("#engine-primary-status");
 const engineAuxiliaryStatus = document.querySelector("#engine-auxiliary-status");
 const engineRoomInstruction = document.querySelector("#engine-room-instruction");
+const engineJoltStatus = document.querySelector("#engine-jolt-status");
 const engineBallastControls = document.querySelector("#engine-ballast-controls");
 
 const width = canvas.width;
@@ -219,6 +220,11 @@ let tutorialCounterDirection = -1;
 const tutorialStabilityHoldDuration = 3;
 let engineRoomStableTimer = 0;
 let engineRoomComplete = false;
+const engineJoltInterval = 12;
+let engineJoltTimer = engineJoltInterval;
+let engineJoltIndex = 0;
+let engineJoltDirection = 1;
+let engineJoltFlash = 0;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
@@ -315,6 +321,10 @@ function resetMechanism(announce = true) {
   auxiliaryPlatform.status = "stable";
   engineRoomStableTimer = 0;
   engineRoomComplete = false;
+  engineJoltTimer = engineJoltInterval;
+  engineJoltIndex = 0;
+  engineJoltDirection = 1;
+  engineJoltFlash = 0;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -891,7 +901,7 @@ function createGearSprite(size, teeth) {
 function drawMetalGear(gear) {
   context.save();
   context.translate(gear.x, gear.y);
-  context.rotate(gear.step * Math.PI / 2);
+  context.rotate(gear.angle ?? gear.step * Math.PI / 2);
   if (gear.targetStep !== undefined && gearTrain.activeTimer > 0) {
     context.shadowColor = "#f4ce77";
     context.shadowBlur = 12;
@@ -1204,6 +1214,54 @@ function updateAuxiliaryPlatform(delta) {
       : "dangerous";
 }
 
+function updateEngineRoomDynamics(delta) {
+  if (!isEngineRoomLevel()) return;
+  engineJoltFlash = Math.max(0, engineJoltFlash - delta);
+  if (state !== "playing") return;
+  engineJoltTimer -= delta;
+  if (engineJoltTimer <= 0) triggerEngineRoomJolt();
+}
+
+function triggerEngineRoomJolt() {
+  engineJoltDirection = engineJoltIndex % 2 === 0 ? 1 : -1;
+  engineJoltIndex += 1;
+  engineJoltTimer = engineJoltInterval;
+  engineJoltFlash = 0.9;
+
+  const ringImpulses = [0.7, -0.5, 0.3];
+  gimbalRings.forEach((ring, index) => {
+    ring.angularVelocity = Math.max(
+      -gimbalPhysics.maximumAngularSpeed,
+      Math.min(
+        gimbalPhysics.maximumAngularSpeed,
+        ring.angularVelocity + ringImpulses[index] * engineJoltDirection,
+      ),
+    );
+  });
+  tiltPlatform.angularVelocity += engineJoltDirection * 0.75;
+  auxiliaryPlatform.angularVelocity -= engineJoltDirection * 0.72;
+
+  cannonBallast.velocity = Math.max(-150, Math.min(150, cannonBallast.velocity + engineJoltDirection * 48));
+  cannonBallast.isMoving = true;
+  cannonBallast.feedbackTimer = 0;
+  auxiliaryBallast.velocity = Math.max(
+    -120,
+    Math.min(120, auxiliaryBallast.velocity - engineJoltDirection * 40),
+  );
+  auxiliaryBallast.isMoving = true;
+
+  gearTrain.activeTimer = 0.8;
+  gearTrain.activeRingIndex = -1;
+  gearTrain.activeGearIndex = engineJoltDirection > 0 ? 0 : 2;
+  applyGearTrainDelta(engineJoltDirection * 0.9);
+
+  const direction = engineJoltDirection > 0 ? "STARBOARD" : "PORT";
+  const outerAndInnerTurn = engineJoltDirection > 0 ? "counterclockwise ↺" : "clockwise ↻";
+  const middleTurn = engineJoltDirection > 0 ? "clockwise ↻" : "counterclockwise ↺";
+  message.textContent = `Hull jolt to ${direction}! Ballasts slide and the linked gears kick. Counter-rotate Outer/Inner ${outerAndInnerTurn}, Middle ${middleTurn}, then recenter both weights to recover.`;
+  controlHelp.textContent = `Jolt to ${direction}: counter-rotate Outer/Inner ${outerAndInnerTurn} and Middle ${middleTurn}. Ballasts spring back to their selected sockets; watch both status cards settle.`;
+}
+
 function updateEngineRoomObjectives(delta) {
   if (!isEngineRoomLevel()) return;
   const alignedGears = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
@@ -1222,12 +1280,22 @@ function updateEngineRoomObjectives(delta) {
     ? "ENGINE STABLE"
     : `GEARS ${alignedGears} / ${puzzleGears.length}`;
   engineGearStatus.textContent = `${alignedGears} / ${puzzleGears.length} ALIGNED`;
+  const primaryBallastNote = cannonBallast.isMoving
+    ? "WEIGHT SLIDING"
+    : primaryCentered
+      ? ""
+      : "CENTER WEIGHT";
+  const auxiliaryBallastNote = auxiliaryBallast.isMoving
+    ? "WEIGHT SLIDING"
+    : auxiliaryCentered
+      ? ""
+      : "CENTER WEIGHT";
   enginePrimaryStatus.textContent = primaryStable
     ? "STABLE · CENTERED"
-    : `${tiltPlatform.status.toUpperCase()}${primaryCentered ? "" : " · CENTER WEIGHT"}`;
+    : `${tiltPlatform.status.toUpperCase()}${primaryBallastNote ? ` · ${primaryBallastNote}` : ""}`;
   engineAuxiliaryStatus.textContent = auxiliaryStable
     ? "STABLE · CENTERED"
-    : `${auxiliaryPlatform.status.toUpperCase()}${auxiliaryCentered ? "" : " · CENTER WEIGHT"}`;
+    : `${auxiliaryPlatform.status.toUpperCase()}${auxiliaryBallastNote ? ` · ${auxiliaryBallastNote}` : ""}`;
   enginePrimaryStatus.classList.toggle("is-stable", primaryStable);
   engineAuxiliaryStatus.classList.toggle("is-stable", auxiliaryStable);
 
@@ -1236,6 +1304,15 @@ function updateEngineRoomObjectives(delta) {
     button.classList.toggle("is-selected", selected);
     button.setAttribute("aria-pressed", String(selected));
   }
+  const nextJoltDirection = engineJoltIndex % 2 === 0 ? "STARBOARD" : "PORT";
+  const joltLabel = state === "playing" && engineJoltTimer <= 3
+    ? `JOLT ${nextJoltDirection} IN ${Math.max(1, Math.ceil(engineJoltTimer))}S`
+    : `NEXT ${nextJoltDirection} JOLT · ${Math.ceil(engineJoltTimer)}S`;
+  if (engineJoltStatus.textContent !== joltLabel) engineJoltStatus.textContent = joltLabel;
+  engineJoltStatus.classList.toggle(
+    "is-warning",
+    state === "playing" && engineJoltTimer <= 3,
+  );
 
   if (engineRoomComplete) {
     engineRoomInstruction.textContent = "Engine room stabilized! All four gears align and both centered platforms have held steady.";
@@ -2298,6 +2375,26 @@ function drawAuxiliaryGyroscope() {
   context.stroke();
 }
 
+function drawEngineJoltEffect() {
+  if (engineJoltFlash <= 0) return;
+  const direction = engineJoltDirection;
+  context.save();
+  context.globalAlpha = Math.min(0.75, engineJoltFlash);
+  context.strokeStyle = direction > 0 ? "#e4c879" : "#8dd7c7";
+  context.lineWidth = 3;
+  context.lineCap = "round";
+  for (let streak = 0; streak < 4; streak += 1) {
+    const startX = direction > 0 ? 150 : 810;
+    const endX = startX + direction * (58 + streak * 10);
+    const y = 196 + streak * 39;
+    context.beginPath();
+    context.moveTo(startX, y);
+    context.lineTo(endX, y + direction * (10 + streak * 2));
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawSmallGyroRing(centerX, centerY, radiusX, radiusY, angle, color) {
   context.save();
   context.translate(centerX, centerY);
@@ -2403,6 +2500,7 @@ function renderGame(time) {
   if (isEngineRoomLevel()) {
     drawAuxiliaryGyroscope();
     drawAuxiliaryPlatform();
+    drawEngineJoltEffect();
   }
   drawGearConnections();
   if (state === "ready" && !isTutorialLevel()) drawAncientGyroscopes(seconds);
@@ -2414,6 +2512,7 @@ function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
   updateGimbal(delta);
+  updateEngineRoomDynamics(delta);
   updateCannonBallast(delta);
   updateAuxiliaryBallast(delta);
   updateTiltingPlatform(delta);
