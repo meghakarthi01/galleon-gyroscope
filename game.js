@@ -17,36 +17,34 @@ const levels = {
   shoals: {
     name: "Sunken Shoals",
     status: "SUNKEN SHOALS",
-    intro: "A lost galleon waits beneath the waves.",
-    interval: 1.45,
-    minimumInterval: 0.75,
-    minimumSpeed: 82,
-    maximumSpeed: 122,
+    intro: "Explore the deck and align all four brass gears.",
+    movementSpeed: 175,
     water: ["#1c4f58", "#103a43", "#081f2b"],
   },
   graveyard: {
     name: "Ship Graveyard",
     status: "SHIP GRAVEYARD",
-    intro: "Wrecks drift close in these rough waters.",
-    interval: 1.12,
-    minimumInterval: 0.58,
-    minimumSpeed: 112,
-    maximumSpeed: 166,
+    intro: "The deck is treacherous. Align all four brass gears.",
+    movementSpeed: 155,
     water: ["#244a58", "#123444", "#091c2a"],
   },
   abyss: {
     name: "The Drowned Abyss",
     status: "DROWNED ABYSS",
-    intro: "The deep is hungry. Keep your bearings.",
-    interval: 0.86,
-    minimumInterval: 0.46,
-    minimumSpeed: 145,
-    maximumSpeed: 205,
+    intro: "Deep water slows your steps. Align all four brass gears.",
+    movementSpeed: 135,
     water: ["#343f5c", "#202e49", "#101827"],
   },
 };
 const keys = new Set();
-const ship = { x: width / 2, y: height * 0.72, angle: -Math.PI / 2 };
+const player = {
+  x: width / 2,
+  y: height * 0.72,
+  velocityX: 0,
+  velocityY: 0,
+  facing: -Math.PI / 2,
+  walkPhase: 0,
+};
 const particles = Array.from({ length: 48 }, (_, index) => ({
   x: (index * 197 + 31) % width,
   y: (index * 113 + 47) % height,
@@ -56,82 +54,119 @@ const particles = Array.from({ length: 48 }, (_, index) => ({
   phase: index * 1.37,
   bubble: index % 6 === 0,
 }));
-let obstacles = [];
+const bubbleSprite = createBubbleSprite();
+const largeGearSprite = createGearSprite(128, 12);
+const smallGearSprite = createGearSprite(96, 10);
+const puzzleGears = [
+  { x: 307, y: 168, radius: 37, sprite: largeGearSprite, step: 1 },
+  { x: 365, y: 169, radius: 27, sprite: smallGearSprite, step: 2 },
+  { x: 648, y: 168, radius: 37, sprite: largeGearSprite, step: 3 },
+  { x: 706, y: 169, radius: 27, sprite: smallGearSprite, step: 1 },
+];
+const deckObstacles = [
+  { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
+  { type: "circle", label: "cannon", x: 770, y: 370, radius: 48 },
+  { type: "circle", label: "treasure chest", x: 850, y: 480, radius: 32 },
+  { type: "circle", label: "ballast", x: 359, y: 502, radius: 44 },
+  { type: "circle", label: "ballast", x: 604, y: 508, radius: 36 },
+];
 let state = "ready";
-let distance = 0;
 let lastFrame = 0;
-let spawnTimer = 0;
 let selectedLevelId = "shoals";
+let collisionFeedbackTimer = 0;
 
 function resetGame() {
-  ship.x = width / 2;
-  ship.y = height * 0.72;
-  ship.angle = -Math.PI / 2;
-  obstacles = [];
-  distance = 0;
-  spawnTimer = 0;
-  scoreLabel.textContent = "0000";
+  player.x = width / 2;
+  player.y = height * 0.72;
+  player.velocityX = 0;
+  player.velocityY = 0;
+  player.facing = -Math.PI / 2;
+  player.walkPhase = 0;
+  collisionFeedbackTimer = 0;
+  keys.clear();
 }
 
 function startGame() {
   resetGame();
   state = "playing";
-  statusLabel.textContent = `UNDER WAY · ${levels[selectedLevelId].status}`;
-  message.textContent = "Keep a steady hand, captain.";
-  startLabel.textContent = "Sailing...";
+  const aligned = updatePuzzleDisplay();
+  statusLabel.textContent = aligned === puzzleGears.length
+    ? "GYROSCOPE ALIGNED"
+    : `UNDER WAY · ${levels[selectedLevelId].status}`;
+  message.textContent = aligned === puzzleGears.length
+    ? "The gyroscope hums to life. The galleon stirs!"
+    : "Explore with arrow keys or WASD. Click a brass gear to turn it.";
+  startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
   canvas.focus();
 }
 
-function endGame() {
-  state = "over";
-  statusLabel.textContent = "RUN AGROUND";
-  message.textContent = `Your voyage covered ${String(Math.floor(distance)).padStart(4, "0")} leagues.`;
-  startLabel.textContent = "Sail again";
+function restartGame() {
+  puzzleGears.forEach((gear, index) => {
+    gear.step = [1, 2, 3, 1][index];
+  });
+  updatePuzzleDisplay();
   startButton.disabled = false;
   setLevelSelectionDisabled(false);
-}
-
-function spawnObstacle() {
-  const radius = 13 + Math.random() * 16;
-  const level = levels[selectedLevelId];
-  obstacles.push({
-    x: 70 + Math.random() * (width - 140),
-    y: -radius - 10,
-    radius,
-    speed: level.minimumSpeed + Math.random() * (level.maximumSpeed - level.minimumSpeed),
-    rotation: Math.random() * Math.PI,
-  });
+  startLabel.textContent = "Begin voyage";
+  state = "ready";
+  startGame();
 }
 
 function updateGame(delta) {
-  if (keys.has("arrowleft") || keys.has("a")) ship.angle -= 2.5 * delta;
-  if (keys.has("arrowright") || keys.has("d")) ship.angle += 2.5 * delta;
-  if (keys.has("arrowup") || keys.has("w")) {
-    ship.x += Math.cos(ship.angle) * 145 * delta;
-    ship.y += Math.sin(ship.angle) * 145 * delta;
+  collisionFeedbackTimer = Math.max(0, collisionFeedbackTimer - delta);
+  const horizontal = Number(keys.has("arrowright") || keys.has("d"))
+    - Number(keys.has("arrowleft") || keys.has("a"));
+  const vertical = Number(keys.has("arrowdown") || keys.has("s"))
+    - Number(keys.has("arrowup") || keys.has("w"));
+  const inputLength = Math.hypot(horizontal, vertical);
+  const directionX = inputLength ? horizontal / inputLength : 0;
+  const directionY = inputLength ? vertical / inputLength : 0;
+  const speed = levels[selectedLevelId].movementSpeed;
+  const easing = 1 - Math.exp(-delta * 14);
+
+  player.velocityX += (directionX * speed - player.velocityX) * easing;
+  player.velocityY += (directionY * speed - player.velocityY) * easing;
+  if (inputLength) player.facing = Math.atan2(directionY, directionX);
+  if (Math.hypot(player.velocityX, player.velocityY) > 10) {
+    player.walkPhase += delta * 12;
   }
 
-  ship.x = Math.max(26, Math.min(width - 26, ship.x));
-  ship.y = Math.max(48, Math.min(height - 35, ship.y));
-  distance += delta * 12;
-  scoreLabel.textContent = String(Math.floor(distance)).padStart(4, "0");
+  const nextX = player.x + player.velocityX * delta;
+  const nextY = player.y + player.velocityY * delta;
+  const horizontalCollision = getDeckCollision(nextX, player.y);
+  if (horizontalCollision) player.velocityX = 0;
+  else player.x = nextX;
 
-  spawnTimer += delta;
-  const level = levels[selectedLevelId];
-  if (spawnTimer > Math.max(level.minimumInterval, level.interval - distance / 900)) {
-    spawnObstacle();
-    spawnTimer = 0;
+  const verticalCollision = getDeckCollision(player.x, nextY);
+  if (verticalCollision) player.velocityY = 0;
+  else player.y = nextY;
+
+  if ((horizontalCollision || verticalCollision) && collisionFeedbackTimer === 0) {
+    const obstacle = horizontalCollision || verticalCollision;
+    message.textContent = obstacle === "broken hull"
+      ? "The broken hull marks the edge of the deck."
+      : `The ${obstacle} blocks your path.`;
+    collisionFeedbackTimer = 0.9;
+  }
+}
+
+function getDeckCollision(x, y) {
+  const radius = 12;
+  if (x < 150 + radius || x > 822 - radius || y < 344 + radius || y > 528 - radius) {
+    return "broken hull";
   }
 
-  for (const obstacle of obstacles) {
-    obstacle.y += obstacle.speed * delta;
-    const dx = obstacle.x - ship.x;
-    const dy = obstacle.y - ship.y;
-    if (Math.hypot(dx, dy) < obstacle.radius + 13) endGame();
-  }
-  obstacles = obstacles.filter((obstacle) => obstacle.y < height + obstacle.radius);
+  const collision = deckObstacles.find((obstacle) => {
+    if (obstacle.type === "rect") {
+      const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.width));
+      const nearestY = Math.max(obstacle.y, Math.min(y, obstacle.y + obstacle.height));
+      return Math.hypot(x - nearestX, y - nearestY) < radius;
+    }
+    return Math.hypot(x - obstacle.x, y - obstacle.y) < radius + obstacle.radius;
+  });
+  return collision ? collision.label : null;
 }
 
 function drawSea(time) {
@@ -173,16 +208,161 @@ function drawFloatingParticles(time) {
     const x = particle.x + Math.sin(time * 0.32 + particle.phase) * particle.drift;
     const opacity = 0.35 + (Math.sin(time + particle.phase) + 1) * 0.2;
     context.globalAlpha = opacity;
-    context.fillStyle = particle.bubble ? "#b5dacf" : "#e6c77e";
     if (particle.bubble) {
-      context.strokeStyle = context.fillStyle;
-      context.lineWidth = 1;
-      context.beginPath();
-      context.arc(x, y, particle.size + 1, 0, Math.PI * 2);
-      context.stroke();
+      const diameter = particle.size * 5;
+      context.drawImage(bubbleSprite, x - diameter / 2, y - diameter / 2, diameter, diameter);
     } else {
+      context.fillStyle = particle.size === 2 ? "#e4d59e" : "#e6c77e";
       context.fillRect(Math.round(x), Math.round(y), particle.size, particle.size);
+      if (particle.size > 3 && Math.sin(time * 2 + particle.phase) > 0.8) {
+        context.fillRect(Math.round(x) - 2, Math.round(y) + 1, particle.size + 4, 1);
+        context.fillRect(Math.round(x) + 1, Math.round(y) - 2, 1, particle.size + 4);
+      }
     }
+  }
+  context.restore();
+}
+
+function createBubbleSprite() {
+  const sprite = document.createElement("canvas");
+  sprite.width = 32;
+  sprite.height = 32;
+  const spriteContext = sprite.getContext("2d");
+  const bubble = spriteContext.createRadialGradient(11, 9, 2, 16, 16, 15);
+  bubble.addColorStop(0, "rgba(201, 239, 230, 0.32)");
+  bubble.addColorStop(1, "rgba(98, 182, 183, 0.05)");
+  spriteContext.fillStyle = bubble;
+  spriteContext.beginPath();
+  spriteContext.arc(16, 16, 13, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.strokeStyle = "rgba(190, 235, 225, 0.9)";
+  spriteContext.lineWidth = 2;
+  spriteContext.stroke();
+  spriteContext.fillStyle = "rgba(228, 249, 235, 0.9)";
+  spriteContext.fillRect(10, 8, 4, 3);
+  spriteContext.fillRect(9, 12, 2, 2);
+  return sprite;
+}
+
+function createGearSprite(size, teeth) {
+  const sprite = document.createElement("canvas");
+  sprite.width = size;
+  sprite.height = size;
+  const spriteContext = sprite.getContext("2d");
+  const center = size / 2;
+  const rootRadius = size * 0.34;
+  const toothRadius = size * 0.46;
+  const vertices = [];
+
+  for (let tooth = 0; tooth < teeth; tooth += 1) {
+    const baseAngle = (tooth / teeth) * Math.PI * 2 - Math.PI / 2;
+    for (const [offset, radius] of [
+      [0, rootRadius],
+      [0.18, rootRadius],
+      [0.22, toothRadius],
+      [0.48, toothRadius],
+      [0.52, rootRadius],
+      [0.82, rootRadius],
+    ]) {
+      const angle = baseAngle + (offset / teeth) * Math.PI * 2;
+      vertices.push([center + Math.cos(angle) * radius, center + Math.sin(angle) * radius]);
+    }
+  }
+
+  const metal = spriteContext.createLinearGradient(0, 0, size, size);
+  metal.addColorStop(0, "#e1c47b");
+  metal.addColorStop(0.48, "#72817c");
+  metal.addColorStop(1, "#394743");
+  spriteContext.fillStyle = metal;
+  spriteContext.strokeStyle = "#26312e";
+  spriteContext.lineWidth = size * 0.035;
+  spriteContext.beginPath();
+  vertices.forEach(([x, y], index) => {
+    if (index === 0) spriteContext.moveTo(x, y);
+    else spriteContext.lineTo(x, y);
+  });
+  spriteContext.closePath();
+  spriteContext.fill();
+  spriteContext.stroke();
+
+  spriteContext.fillStyle = "#2b3936";
+  spriteContext.strokeStyle = "#d1ad61";
+  spriteContext.lineWidth = size * 0.045;
+  spriteContext.beginPath();
+  spriteContext.arc(center, center, size * 0.22, 0, Math.PI * 2);
+  spriteContext.fill();
+  spriteContext.stroke();
+  spriteContext.fillStyle = "#d5b568";
+  spriteContext.beginPath();
+  spriteContext.arc(center, center, size * 0.075, 0, Math.PI * 2);
+  spriteContext.fill();
+
+  for (let rivet = 0; rivet < teeth; rivet += 1) {
+    const angle = (rivet / teeth) * Math.PI * 2;
+    const rivetRadius = size * 0.29;
+    spriteContext.fillStyle = "#d7bd7d";
+    spriteContext.fillRect(
+      center + Math.cos(angle) * rivetRadius - size * 0.018,
+      center + Math.sin(angle) * rivetRadius - size * 0.018,
+      size * 0.036,
+      size * 0.036,
+    );
+  }
+  spriteContext.fillStyle = "#fff0a3";
+  spriteContext.strokeStyle = "#493923";
+  spriteContext.lineWidth = size * 0.018;
+  spriteContext.beginPath();
+  spriteContext.moveTo(center, center - size * 0.4);
+  spriteContext.lineTo(center - size * 0.055, center - size * 0.29);
+  spriteContext.lineTo(center + size * 0.055, center - size * 0.29);
+  spriteContext.closePath();
+  spriteContext.fill();
+  spriteContext.stroke();
+  return sprite;
+}
+
+function drawMetalGear(gear) {
+  context.save();
+  context.translate(gear.x, gear.y);
+  context.rotate(gear.step * Math.PI / 2);
+  context.drawImage(gear.sprite, -gear.radius, -gear.radius, gear.radius * 2, gear.radius * 2);
+  context.restore();
+}
+
+function drawUnderwaterLighting(time) {
+  context.save();
+  context.globalCompositeOperation = "screen";
+  for (let ray = 0; ray < 4; ray += 1) {
+    const drift = Math.sin(time * 0.24 + ray * 1.8) * 28;
+    const originX = 255 + ray * 155 + drift;
+    const beam = context.createLinearGradient(originX, 0, originX + 30, 460);
+    beam.addColorStop(0, "rgba(172, 223, 208, 0.11)");
+    beam.addColorStop(1, "rgba(125, 196, 190, 0)");
+    context.fillStyle = beam;
+    context.beginPath();
+    context.moveTo(originX - 20, 0);
+    context.lineTo(originX + 20, 0);
+    context.lineTo(originX + 130, 460);
+    context.lineTo(originX - 105, 460);
+    context.closePath();
+    context.fill();
+  }
+
+  context.beginPath();
+  context.rect(0, 329, width, height - 329);
+  context.clip();
+  context.globalAlpha = 0.12;
+  context.strokeStyle = "#a9d8c9";
+  context.lineWidth = 2;
+  for (let ripple = 0; ripple < 6; ripple += 1) {
+    const y = 358 + ripple * 31 + Math.sin(time * 0.8 + ripple) * 4;
+    context.beginPath();
+    for (let x = 0; x <= width; x += 16) {
+      const waveY = y + Math.sin(x * 0.023 + time * 0.7 + ripple) * 4;
+      if (x === 0) context.moveTo(x, waveY);
+      else context.lineTo(x, waveY);
+    }
+    context.stroke();
   }
   context.restore();
 }
@@ -507,6 +687,7 @@ function drawSunkenGalleon(time) {
   drawCannon(770, 371);
   drawBallast(359, 502, 0.9);
   drawBallast(604, 508, 0.68);
+  puzzleGears.forEach(drawMetalGear);
 
   context.fillStyle = "#193b35";
   context.beginPath();
@@ -532,65 +713,83 @@ function drawSunkenGalleon(time) {
   context.restore();
 }
 
-function drawShip() {
+function drawPlayer(time) {
+  const moving = Math.hypot(player.velocityX, player.velocityY) > 10;
+  const stride = moving ? Math.sin(player.walkPhase) * 4 : 0;
   context.save();
-  context.translate(ship.x, ship.y);
-  context.rotate(ship.angle + Math.PI / 2);
-  context.shadowColor = "rgba(0, 0, 0, 0.35)";
-  context.shadowBlur = 12;
-  context.shadowOffsetY = 5;
+  context.translate(player.x, player.y);
+  context.rotate(player.facing + Math.PI / 2);
+  context.fillStyle = "rgba(10, 20, 20, 0.48)";
+  context.beginPath();
+  context.ellipse(0, 15, 17, 7, 0, 0, Math.PI * 2);
+  context.fill();
 
-  context.fillStyle = "#6b3927";
+  context.fillStyle = "#493326";
+  context.strokeStyle = "#241f1c";
+  context.lineWidth = 3;
   context.beginPath();
-  context.moveTo(0, 22);
-  context.quadraticCurveTo(-20, 10, -15, -16);
-  context.lineTo(15, -16);
-  context.quadraticCurveTo(20, 10, 0, 22);
+  context.ellipse(-7 - stride, 12, 5, 8, -0.15, 0, Math.PI * 2);
+  context.ellipse(7 + stride, 12, 5, 8, 0.15, 0, Math.PI * 2);
   context.fill();
-  context.shadowColor = "transparent";
-
-  context.fillStyle = "#efc879";
-  context.beginPath();
-  context.moveTo(-2, 1);
-  context.lineTo(-2, -15);
-  context.lineTo(-13, -9);
-  context.closePath();
-  context.fill();
-  context.fillStyle = "#f4dda5";
-  context.beginPath();
-  context.moveTo(2, 1);
-  context.lineTo(2, -17);
-  context.lineTo(13, -9);
-  context.closePath();
-  context.fill();
-  context.strokeStyle = "#8b5937";
-  context.lineWidth = 2;
-  context.beginPath();
-  context.moveTo(0, -19);
-  context.lineTo(0, 13);
   context.stroke();
-  context.restore();
-}
 
-function drawObstacle(obstacle) {
-  context.save();
-  context.translate(obstacle.x, obstacle.y);
-  context.rotate(obstacle.rotation);
-  context.fillStyle = "#273b40";
-  context.strokeStyle = "#648080";
-  context.lineWidth = 2;
+  context.fillStyle = "#39756e";
   context.beginPath();
-  for (let point = 0; point < 9; point += 1) {
-    const angle = (point / 9) * Math.PI * 2;
-    const radius = obstacle.radius * (point % 2 === 0 ? 1 : 0.73);
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius * 0.76;
-    if (point === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
+  context.moveTo(-10, -5);
+  context.lineTo(10, -5);
+  context.lineTo(12, 9);
+  context.quadraticCurveTo(0, 15, -12, 9);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#203a37";
+  context.lineWidth = 3;
+  context.stroke();
+  context.fillStyle = "#d4ac62";
+  context.fillRect(-9, 0, 18, 3);
+
+  context.fillStyle = "#d99c67";
+  context.beginPath();
+  context.arc(0, -12, 9, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#573b2b";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#4a3228";
+  context.beginPath();
+  context.arc(0, -15, 8, Math.PI, Math.PI * 2);
+  context.lineTo(10, -13);
+  context.lineTo(-9, -13);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#402b21";
+  context.beginPath();
+  context.moveTo(-15, -19);
+  context.quadraticCurveTo(0, -28, 15, -19);
+  context.lineTo(12, -16);
+  context.lineTo(-12, -16);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#241c18";
+  context.lineWidth = 3;
+  context.stroke();
+  context.fillStyle = "#e5bd68";
+  context.beginPath();
+  context.moveTo(-10, -20);
+  context.lineTo(-4, -26);
+  context.lineTo(4, -25);
+  context.lineTo(11, -19);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#4b2d22";
+  context.fillRect(-4, -11, 2, 2);
+  context.fillRect(4, -11, 2, 2);
+
+  if (moving) {
+    context.globalAlpha = 0.55 + Math.sin(time * 8) * 0.15;
+    context.fillStyle = "#b9e8dc";
+    context.fillRect(-2, 23 + Math.sin(time * 5) * 2, 4, 4);
   }
-  context.closePath();
-  context.fill();
-  context.stroke();
   context.restore();
 }
 
@@ -623,15 +822,13 @@ function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
   drawSunkenGalleon(seconds);
+  drawUnderwaterLighting(seconds);
   if (state === "ready") drawAncientGyroscopes(seconds);
   drawFloatingParticles(seconds);
-  obstacles.forEach(drawObstacle);
-  drawShip();
+  drawPlayer(seconds);
 
   if (state === "ready") {
-    drawOverlay("The deep remembers", "A lost galleon waits below. Begin your voyage.");
-  } else if (state === "over") {
-    drawOverlay("Voyage ended", "Restart and see if you can sail a little farther");
+    drawOverlay("The deep remembers", "Explore the deck and click the brass gears.");
   }
 }
 
@@ -646,14 +843,19 @@ function gameLoop(time) {
 function handleInput(event) {
   if (event.type === "click") {
     const levelButton = event.target.closest("[data-level]");
-    if (levelButton && levelSelector.contains(levelButton)) selectLevel(levelButton.dataset.level);
+    if (levelButton && levelSelector.contains(levelButton)) {
+      selectLevel(levelButton.dataset.level);
+    } else if (event.currentTarget === canvas) {
+      interactWithGear(event);
+    }
     return;
   }
 
   if (event.type === "keydown") {
     const key = event.key.toLowerCase();
-    if (["arrowleft", "arrowright", "arrowup", " "].includes(key)) event.preventDefault();
-    keys.add(key);
+    const movementKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"];
+    if (movementKeys.includes(key) || key === " ") event.preventDefault();
+    if (movementKeys.includes(key)) keys.add(key);
     if (key === " " && state !== "playing") startGame();
     return;
   }
@@ -663,17 +865,48 @@ function handleInput(event) {
     return;
   }
 
-  if (event.type === "blur" || event.type === "pointerup" || event.type === "pointercancel") {
+  if (event.type === "blur") {
     keys.clear();
     return;
   }
 
-  if (event.type === "pointerdown" && state === "playing") {
-    const bounds = canvas.getBoundingClientRect();
-    const relativeX = (event.clientX - bounds.left) / bounds.width;
-    const key = relativeX < 0.35 ? "arrowleft" : relativeX > 0.65 ? "arrowright" : "arrowup";
-    keys.add(key);
-    canvas.setPointerCapture(event.pointerId);
+  if (event.type === "pointermove" && event.currentTarget === canvas) {
+    const point = getCanvasPoint(event);
+    canvas.style.cursor = puzzleGears.some(
+      (gear) => Math.hypot(point.x - gear.x, point.y - gear.y) <= gear.radius + 8,
+    ) ? "pointer" : "default";
+  }
+}
+
+function getCanvasPoint(event) {
+  const bounds = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - bounds.left) / bounds.width) * width,
+    y: ((event.clientY - bounds.top) / bounds.height) * height,
+  };
+}
+
+function interactWithGear(event) {
+  const point = getCanvasPoint(event);
+  const gear = puzzleGears.find(
+    (candidate) => Math.hypot(point.x - candidate.x, point.y - candidate.y) <= candidate.radius + 9,
+  );
+  if (!gear) {
+    message.textContent = "Click one of the four brass gears to turn it.";
+    return;
+  }
+
+  gear.step = (gear.step + 1) % 4;
+  const aligned = updatePuzzleDisplay();
+  if (aligned === puzzleGears.length) {
+    statusLabel.textContent = "GYROSCOPE ALIGNED";
+    message.textContent = "The gyroscope hums to life. The galleon stirs!";
+  } else {
+    statusLabel.textContent = state === "playing"
+      ? `UNDER WAY · ${levels[selectedLevelId].status}`
+      : levels[selectedLevelId].status;
+    const gearNumber = puzzleGears.indexOf(gear) + 1;
+    message.textContent = `Gear ${gearNumber} clicked into place. ${aligned} of 4 gears aligned.`;
   }
 }
 
@@ -686,7 +919,14 @@ function selectLevel(levelId) {
     button.setAttribute("aria-pressed", String(isSelected));
   }
   statusLabel.textContent = levels[levelId].status;
-  message.textContent = levels[levelId].intro;
+  message.textContent = `${levels[levelId].intro} Click any gear to turn it.`;
+  updatePuzzleDisplay();
+}
+
+function updatePuzzleDisplay() {
+  const aligned = puzzleGears.filter((gear) => gear.step === 0).length;
+  scoreLabel.textContent = `${aligned} / ${puzzleGears.length}`;
+  return aligned;
 }
 
 function setLevelSelectionDisabled(disabled) {
@@ -697,16 +937,15 @@ function setLevelSelectionDisabled(disabled) {
 
 function initializeGame() {
   startButton.addEventListener("click", startGame);
-  restartButton.addEventListener("click", startGame);
+  restartButton.addEventListener("click", restartGame);
   levelSelector.addEventListener("click", handleInput);
   creditsButton.addEventListener("click", () => creditsDialog.showModal());
   closeCreditsButton.addEventListener("click", () => creditsDialog.close());
   window.addEventListener("keydown", handleInput);
   window.addEventListener("keyup", handleInput);
   window.addEventListener("blur", handleInput);
-  canvas.addEventListener("pointerdown", handleInput);
-  canvas.addEventListener("pointerup", handleInput);
-  canvas.addEventListener("pointercancel", handleInput);
+  canvas.addEventListener("click", handleInput);
+  canvas.addEventListener("pointermove", handleInput);
 
   resetGame();
   selectLevel(selectedLevelId);

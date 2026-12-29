@@ -20,8 +20,8 @@
           <h1>Galleon <span>Gyroscope</span></h1>
         </div>
         <div class="score-card" aria-live="polite">
-          <span class="score-label">DISTANCE</span>
-          <strong id="score">0000</strong>
+          <span class="score-label">GEARS ALIGNED</span>
+          <strong id="score">0 / 4</strong>
         </div>
       </header>
 
@@ -31,7 +31,7 @@
             id="game-canvas"
             width="960"
             height="540"
-            aria-label="Sail your galleon through the sea and avoid the rocks"
+            aria-label="Explore the sunken galleon deck and click brass gears to solve the gyroscope"
             tabindex="0"
           >
             Your browser does not support the HTML canvas element.
@@ -44,7 +44,7 @@
 
         <div class="game-actions">
           <p id="message" class="message" aria-live="polite">
-            A lost galleon waits beneath the waves.
+            Explore with WASD or arrow keys. Click a brass gear to turn it.
           </p>
           <div class="button-row">
             <button id="start-button" class="button button-primary" type="button">
@@ -83,14 +83,14 @@
 
       <footer class="game-footer">
         <div class="controls-copy">
-          <span class="controls-icon" aria-hidden="true">⚓</span>
-          <p><strong>Steer your ship</strong><br />Use ← → or A / D to turn</p>
+          <span class="controls-icon" aria-hidden="true">✥</span>
+          <p><strong>Explore the deck</strong><br />Move with ↑ ↓ ← → or W A S D</p>
         </div>
         <div class="controls-copy">
-          <span class="controls-icon sail-icon" aria-hidden="true">↑</span>
-          <p><strong>Catch the wind</strong><br />Use ↑ or W to sail forward</p>
+          <span class="controls-icon sail-icon" aria-hidden="true">⚙</span>
+          <p><strong>Turn the brass gears</strong><br />Click a gear to rotate it</p>
         </div>
-        <p class="goal-copy">Dodge the rocks.<br /><span>See how far you can sail.</span></p>
+        <p class="goal-copy">Align all four gears.<br /><span>Find a way out of the wreck.</span></p>
       </footer>
     </main>
 
