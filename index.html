@@ -37,16 +37,68 @@
             Your browser does not support the HTML canvas element.
           </canvas>
           <div id="mechanism-tooltip" class="mechanism-tooltip" role="tooltip" aria-live="polite" hidden></div>
-          <div class="canvas-badge" aria-hidden="true">
-            <span class="status-dot"></span>
-            <span id="game-status">WRECKED WATERS</span>
-          </div>
-          <div class="balance-badge" data-balance="stable" aria-live="polite">
-            <span class="balance-dot"></span>
-            <span id="platform-status">STABLE</span>
-            <strong id="platform-angle">0°</strong>
+          <div id="pause-overlay" class="pause-overlay" hidden>
+            <div class="pause-card">
+              <span class="pause-emblem" aria-hidden="true">⚓</span>
+              <strong>VOYAGE PAUSED</strong>
+              <span>Your ship is holding position, captain.</span>
+              <button id="pause-resume" class="button button-primary" type="button">Resume voyage</button>
+            </div>
           </div>
         </div>
+
+        <section id="game-hud" class="game-hud" aria-label="In-game status">
+          <div class="hud-card hud-level-objective">
+            <div class="hud-level-line">
+              <span class="hud-icon" aria-hidden="true">⚓</span>
+              <strong id="hud-level-name">Sunken Shoals</strong>
+              <span class="hud-separator" aria-hidden="true">·</span>
+              <span id="game-status" class="hud-level-status">TUTORIAL · SUNKEN SHOALS</span>
+            </div>
+            <div class="hud-objective-line">
+              <span class="hud-icon" aria-hidden="true">✦</span>
+              <span id="hud-objective">Watch the ballast drift</span>
+            </div>
+          </div>
+          <div id="hud-stability" class="hud-card hud-stability" data-balance="stable">
+            <div class="hud-card-heading">
+              <span><span class="hud-icon" aria-hidden="true">⚖</span> STABILITY</span>
+              <strong id="hud-stability-value">100%</strong>
+            </div>
+            <div
+              id="hud-stability-meter"
+              class="hud-stability-meter"
+              role="progressbar"
+              aria-label="Platform stability"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <span id="hud-stability-fill"></span>
+            </div>
+            <div class="hud-platform-readout">
+              <span id="platform-status">STABLE</span>
+              <strong id="platform-angle">0°</strong>
+              <span id="hud-aux-platform-status" hidden></span>
+            </div>
+          </div>
+          <div class="hud-card hud-timer">
+            <span><span class="hud-icon" aria-hidden="true">⌛</span> VOYAGE</span>
+            <strong id="hud-timer">00:00</strong>
+          </div>
+          <div class="hud-card hud-gyro">
+            <span><span class="hud-icon" aria-hidden="true">⚙</span> GYROSCOPE</span>
+            <strong id="hud-gyro-status">WAITING</strong>
+          </div>
+          <div class="hud-card hud-ballast">
+            <span><span class="hud-icon" aria-hidden="true">☠</span> BALLAST</span>
+            <strong id="hud-ballast-status">CENTERED</strong>
+          </div>
+          <button id="pause-button" class="hud-pause" type="button" aria-label="Pause voyage" aria-pressed="false" disabled>
+            <span id="pause-icon" aria-hidden="true">Ⅱ</span>
+            <span id="pause-label">Pause</span>
+          </button>
+        </section>
 
         <div class="game-actions">
           <p id="message" class="message" aria-live="polite">

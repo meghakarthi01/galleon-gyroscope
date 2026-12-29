@@ -4,6 +4,20 @@ const scoreLabel = document.querySelector("#score");
 const scoreCaption = document.querySelector("#score-caption");
 const message = document.querySelector("#message");
 const statusLabel = document.querySelector("#game-status");
+const levelHudName = document.querySelector("#hud-level-name");
+const objectiveHudText = document.querySelector("#hud-objective");
+const hudStabilityValue = document.querySelector("#hud-stability-value");
+const hudStabilityMeter = document.querySelector("#hud-stability-meter");
+const hudStabilityFill = document.querySelector("#hud-stability-fill");
+const hudAuxiliaryStatus = document.querySelector("#hud-aux-platform-status");
+const hudTimer = document.querySelector("#hud-timer");
+const hudGyroscopeStatus = document.querySelector("#hud-gyro-status");
+const hudBallastStatus = document.querySelector("#hud-ballast-status");
+const pauseButton = document.querySelector("#pause-button");
+const pauseIcon = document.querySelector("#pause-icon");
+const pauseLabel = document.querySelector("#pause-label");
+const pauseOverlay = document.querySelector("#pause-overlay");
+const pauseResumeButton = document.querySelector("#pause-resume");
 const mechanismTooltip = document.querySelector("#mechanism-tooltip");
 const controlHelp = document.querySelector("#control-help");
 const tutorialGuide = document.querySelector("#tutorial-guide");
@@ -23,7 +37,7 @@ const goalSummary = document.querySelector("#goal-summary");
 const goalDetail = document.querySelector("#goal-detail");
 const puzzleConsole = document.querySelector(".puzzle-console");
 const gearControlBank = document.querySelector("[data-control-bank='gear-train']");
-const balanceBadge = document.querySelector(".balance-badge");
+const balanceBadge = document.querySelector("#hud-stability");
 const platformStatusLabel = document.querySelector("#platform-status");
 const platformAngleLabel = document.querySelector("#platform-angle");
 const startButton = document.querySelector("#start-button");
@@ -207,6 +221,7 @@ const deckObstacles = [
 ];
 let state = "ready";
 let lastFrame = 0;
+let levelElapsedTime = 0;
 let selectedLevelId = "shoals";
 let collisionFeedbackTimer = 0;
 let selectedRingIndex = 0;
@@ -249,10 +264,11 @@ function resetGame() {
 }
 
 function startGame() {
-  if (state === "complete") return;
+  if (state === "complete" || state === "paused") return;
   const isTutorial = isTutorialLevel();
   if (isTutorial) resetMechanism(false);
   resetGame();
+  levelElapsedTime = 0;
   state = "playing";
   if (isTutorial) {
     puzzleSolved = false;
@@ -278,6 +294,7 @@ function startGame() {
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
   setMechanismControlsDisabled(false);
+  updateHud();
   canvas.focus();
 }
 
@@ -288,6 +305,22 @@ function restartGame() {
   startLabel.textContent = "Begin voyage";
   state = "ready";
   startGame();
+}
+
+function togglePause() {
+  if (state === "playing") {
+    state = "paused";
+    keys.clear();
+    gimbalDrag = null;
+    ballastDrag = null;
+    hideMechanismTooltip();
+  } else if (state === "paused") {
+    state = "playing";
+    message.textContent = "Back under way, captain. Keep the platform steady.";
+  } else {
+    return;
+  }
+  updateHud();
 }
 
 function resetMechanism(announce = true) {
@@ -715,7 +748,7 @@ function getAuxiliaryBallastLaneAt(point) {
 }
 
 function shiftCannonBallast(laneIndex) {
-  if (state === "complete") return;
+  if (state === "complete" || state === "paused") return;
   if (laneIndex < 0 || laneIndex >= cannonBallast.positions.length) return;
   if (laneIndex === cannonBallast.laneIndex && !cannonBallast.isMoving) {
     message.textContent = `Ballast is already at ${cannonBallast.labels[laneIndex]}.`;
@@ -732,7 +765,12 @@ function shiftCannonBallast(laneIndex) {
 }
 
 function shiftAuxiliaryBallast(laneIndex) {
-  if (!isEngineRoomLevel() || laneIndex < 0 || laneIndex >= auxiliaryBallast.positions.length) return;
+  if (
+    state === "paused"
+    || !isEngineRoomLevel()
+    || laneIndex < 0
+    || laneIndex >= auxiliaryBallast.positions.length
+  ) return;
   auxiliaryBallast.laneIndex = laneIndex;
   auxiliaryBallast.targetPosition = auxiliaryBallast.positions[laneIndex];
   auxiliaryBallast.isMoving = true;
@@ -1356,6 +1394,95 @@ function updatePlatformIndicator(balance) {
   if (platformAngleLabel.textContent !== angleLabel) platformAngleLabel.textContent = angleLabel;
 }
 
+function updateHud(delta = 0) {
+  if (state === "playing") levelElapsedTime += delta;
+  const elapsedSeconds = Math.floor(levelElapsedTime);
+  const timerText = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}`;
+  if (hudTimer.textContent !== timerText) hudTimer.textContent = timerText;
+
+  levelHudName.textContent = levels[selectedLevelId].name;
+  const primaryStability = Math.max(
+    0,
+    Math.min(100, (1 - Math.abs(tiltPlatform.angle) / tiltPlatform.limit) * 100),
+  );
+  const auxiliaryStability = isEngineRoomLevel()
+    ? Math.max(0, Math.min(100, (1 - Math.abs(auxiliaryPlatform.angle) / auxiliaryPlatform.limit) * 100))
+    : primaryStability;
+  const stability = Math.round((primaryStability + auxiliaryStability) / 2);
+  hudStabilityValue.textContent = `${stability}%`;
+  hudStabilityMeter.setAttribute("aria-valuenow", String(stability));
+  hudStabilityMeter.setAttribute(
+    "aria-valuetext",
+    isEngineRoomLevel()
+      ? `${stability}% average stability; primary ${Math.round(primaryStability)}%, auxiliary ${Math.round(auxiliaryStability)}%`
+      : `${stability}% platform stability`,
+  );
+  hudStabilityFill.style.width = `${stability}%`;
+  hudAuxiliaryStatus.hidden = !isEngineRoomLevel();
+  if (isEngineRoomLevel()) {
+    hudAuxiliaryStatus.textContent = `AUX ${auxiliaryPlatform.status.toUpperCase()}`;
+  }
+
+  if (isTutorialLevel()) {
+    objectiveHudText.textContent = [
+      "Begin the lesson and observe the ballast",
+      "Observe the cannonball ballast drift",
+      "Center the cannonball ballast",
+      "Align the gyroscope and hold STABLE for 3s",
+      "Lesson complete · platform stabilized",
+    ][tutorialStep];
+    hudGyroscopeStatus.textContent = tutorialStep === 4 || isTutorialGyroscopeAligned()
+      ? "ALIGNED"
+      : tutorialStep === 3 && tutorialCountered
+        ? "ALIGNING"
+        : tutorialStep === 3
+          ? "COUNTER-TURN"
+          : "WAITING";
+  } else {
+    const alignedGears = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
+    if (isEngineRoomLevel()) {
+      const primaryCentered = cannonBallast.laneIndex === 1 && !cannonBallast.isMoving;
+      const auxiliaryCentered = auxiliaryBallast.laneIndex === 1 && !auxiliaryBallast.isMoving;
+      objectiveHudText.textContent = engineRoomComplete
+        ? "Engine stabilized · both platforms secured"
+        : alignedGears < puzzleGears.length
+          ? `Align all four gear markers · ${alignedGears}/4`
+          : !primaryCentered || !auxiliaryCentered
+            ? "Center both ballast weights"
+            : "Hold both platforms STABLE for 1.5s";
+    } else {
+      objectiveHudText.textContent = puzzleSolved
+        ? "All four gear markers aligned"
+        : `Align all four gear markers · ${alignedGears}/4`;
+    }
+    hudGyroscopeStatus.textContent = puzzleSolved
+      ? "ALIGNED"
+      : `${alignedGears}/4 MARKERS`;
+  }
+
+  const shortBallastPosition = (ballast) => {
+    const position = ballast.labels[ballast.laneIndex] === "STARBOARD"
+      ? "STBD"
+      : ballast.labels[ballast.laneIndex];
+    return `${ballast.isMoving ? "→" : ""}${position}`;
+  };
+  if (isEngineRoomLevel()) {
+    hudBallastStatus.textContent = `P ${shortBallastPosition(cannonBallast)} · A ${shortBallastPosition(auxiliaryBallast)}`;
+    hudBallastStatus.title = `Primary: ${cannonBallast.isMoving ? "moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}; auxiliary: ${auxiliaryBallast.isMoving ? "moving to " : ""}${auxiliaryBallast.labels[auxiliaryBallast.laneIndex]}`;
+  } else {
+    hudBallastStatus.textContent = shortBallastPosition(cannonBallast);
+    hudBallastStatus.title = `${cannonBallast.isMoving ? "Moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}`;
+  }
+
+  const paused = state === "paused";
+  pauseLabel.textContent = paused ? "Resume" : "Pause";
+  pauseIcon.textContent = paused ? "▶" : "Ⅱ";
+  pauseButton.setAttribute("aria-label", paused ? "Resume voyage" : "Pause voyage");
+  pauseButton.setAttribute("aria-pressed", String(paused));
+  pauseButton.disabled = state !== "playing" && !paused;
+  pauseOverlay.hidden = !paused;
+}
+
 function drawGimbalRing(ring, index) {
   context.save();
   context.translate(gimbalCenter.x, gimbalCenter.y);
@@ -1683,7 +1810,7 @@ function getGimbalRingAt(point) {
 }
 
 function rotateGimbalRing(index, amount) {
-  if (state === "complete" || (isTutorialLevel() && index !== 0)) return;
+  if (state === "complete" || state === "paused" || (isTutorialLevel() && index !== 0)) return;
   selectGimbalRing(index, false);
   const ring = gimbalRings[index];
   const coupling = ringGearCouplings.find((connection) => connection.ringIndex === index);
@@ -1722,7 +1849,7 @@ function syncRingControlSelection() {
 }
 
 function operateGearTrain(gearIndex, direction = 1) {
-  if (isTutorialLevel()) return;
+  if (state === "paused" || isTutorialLevel()) return;
   rotateGearTrainFromGear(gearIndex, direction);
   const aligned = updatePuzzleDisplay();
   if (puzzleSolved) {
@@ -1742,6 +1869,7 @@ function operateGearTrain(gearIndex, direction = 1) {
 }
 
 function handlePuzzleControlClick(event) {
+  if (state === "paused") return;
   const auxiliaryBallastButton = event.target.closest("[data-engine-ballast]");
   if (auxiliaryBallastButton && engineBallastControls.contains(auxiliaryBallastButton)) {
     shiftAuxiliaryBallast(Number(auxiliaryBallastButton.dataset.engineBallast));
@@ -1772,6 +1900,7 @@ function handlePuzzleControlClick(event) {
 }
 
 function activateMechanism() {
+  if (state === "paused") return;
   if (state !== "playing") {
     startGame();
     if (!isTutorialLevel()) {
@@ -2509,20 +2638,31 @@ function renderGame(time) {
 function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
-  updateGimbal(delta);
-  updateEngineRoomDynamics(delta);
-  updateCannonBallast(delta);
-  updateAuxiliaryBallast(delta);
-  updateTiltingPlatform(delta);
-  updateTutorial(delta);
-  updateEngineRoomObjectives(delta);
-  if (state === "playing") updateGame(delta);
+  if (state !== "paused") {
+    updateGimbal(delta);
+    updateEngineRoomDynamics(delta);
+    updateCannonBallast(delta);
+    updateAuxiliaryBallast(delta);
+    updateTiltingPlatform(delta);
+    updateTutorial(delta);
+    updateEngineRoomObjectives(delta);
+    if (state === "playing") updateGame(delta);
+  }
+  updateHud(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
 }
 
 function handleInput(event) {
+  if (event.type === "keydown" && event.key.toLowerCase() === "escape") {
+    if (!creditsDialog.open && !tutorialCompletionDialog.open) {
+      event.preventDefault();
+      togglePause();
+    }
+    return;
+  }
   if (state === "complete" && event.type !== "keyup" && event.type !== "blur") return;
+  if (state === "paused" && event.type !== "keyup" && event.type !== "blur") return;
   if (event.type === "click") {
     if (suppressNextClick) {
       suppressNextClick = false;
@@ -2553,7 +2693,7 @@ function handleInput(event) {
     ) event.preventDefault();
     if (creditsDialog.open) return;
     if (movementKeys.includes(key)) keys.add(key);
-    if (key === " " && state !== "playing") startGame();
+    if (key === " " && state === "ready") startGame();
     if (["1", "2", "3"].includes(key)) {
       selectGimbalRing(Number(key) - 1);
     }
@@ -2766,7 +2906,8 @@ function interactWithGear(event) {
 }
 
 function selectLevel(levelId) {
-  if (!levels[levelId] || state === "playing" || state === "complete") return;
+  if (!levels[levelId] || state === "playing" || state === "paused" || state === "complete") return;
+  levelElapsedTime = 0;
   selectedLevelId = levelId;
   resetMechanism(false);
   for (const button of levelSelector.querySelectorAll("[data-level]")) {
@@ -2787,6 +2928,7 @@ function selectLevel(levelId) {
       ? "Turn any ring or gear. Primary ballast: [ / ] or drag; auxiliary: canvas or PORT/CENTER/STARBOARD. Watch both status cards."
     : "Select a ring or gear; the connected gear train follows its ratio and direction.";
   updatePuzzleDisplay();
+  updateHud();
 }
 
 function updatePuzzleDisplay() {
@@ -2815,8 +2957,12 @@ function setMechanismControlsDisabled(disabled) {
 function initializeGame() {
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", restartGame);
+  pauseButton.addEventListener("click", togglePause);
+  pauseResumeButton.addEventListener("click", togglePause);
   mechanismActivateButton.addEventListener("click", activateMechanism);
-  mechanismResetButton.addEventListener("click", () => resetMechanism());
+  mechanismResetButton.addEventListener("click", () => {
+    if (state !== "paused") resetMechanism();
+  });
   ringControls.addEventListener("click", handlePuzzleControlClick);
   gearControls.addEventListener("click", handlePuzzleControlClick);
   engineBallastControls.addEventListener("click", handlePuzzleControlClick);
@@ -2840,6 +2986,7 @@ function initializeGame() {
   syncRingControlSelection();
   selectLevel(selectedLevelId);
   updatePlatformIndicator("stable");
+  updateHud();
   renderGame(0);
   requestAnimationFrame(gameLoop);
 }
