@@ -1376,8 +1376,8 @@ function updateEngineRoomObjectives(delta) {
 function updatePlatformIndicator(balance) {
   const changed = tiltPlatform.status !== balance;
   tiltPlatform.status = balance;
-  balanceBadge.dataset.balance = balance;
-  platformStatusLabel.textContent = balance.toUpperCase();
+  if (balanceBadge.dataset.balance !== balance) balanceBadge.dataset.balance = balance;
+  setHudText(platformStatusLabel, balance.toUpperCase());
   if (
     changed
     && !puzzleSolved
@@ -1391,16 +1391,20 @@ function updatePlatformIndicator(balance) {
   }
   const degrees = Math.round(tiltPlatform.angle * 180 / Math.PI);
   const angleLabel = `${degrees > 0 ? "+" : ""}${degrees}° / ±24°`;
-  if (platformAngleLabel.textContent !== angleLabel) platformAngleLabel.textContent = angleLabel;
+  setHudText(platformAngleLabel, angleLabel);
+}
+
+function setHudText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
 }
 
 function updateHud(delta = 0) {
   if (state === "playing") levelElapsedTime += delta;
   const elapsedSeconds = Math.floor(levelElapsedTime);
   const timerText = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}`;
-  if (hudTimer.textContent !== timerText) hudTimer.textContent = timerText;
+  setHudText(hudTimer, timerText);
 
-  levelHudName.textContent = levels[selectedLevelId].name;
+  setHudText(levelHudName, levels[selectedLevelId].name);
   const primaryStability = Math.max(
     0,
     Math.min(100, (1 - Math.abs(tiltPlatform.angle) / tiltPlatform.limit) * 100),
@@ -1409,55 +1413,60 @@ function updateHud(delta = 0) {
     ? Math.max(0, Math.min(100, (1 - Math.abs(auxiliaryPlatform.angle) / auxiliaryPlatform.limit) * 100))
     : primaryStability;
   const stability = Math.round((primaryStability + auxiliaryStability) / 2);
-  hudStabilityValue.textContent = `${stability}%`;
-  hudStabilityMeter.setAttribute("aria-valuenow", String(stability));
-  hudStabilityMeter.setAttribute(
-    "aria-valuetext",
-    isEngineRoomLevel()
-      ? `${stability}% average stability; primary ${Math.round(primaryStability)}%, auxiliary ${Math.round(auxiliaryStability)}%`
-      : `${stability}% platform stability`,
-  );
-  hudStabilityFill.style.width = `${stability}%`;
-  hudAuxiliaryStatus.hidden = !isEngineRoomLevel();
+  setHudText(hudStabilityValue, `${stability}%`);
+  const stabilityValue = String(stability);
+  if (hudStabilityMeter.getAttribute("aria-valuenow") !== stabilityValue) {
+    hudStabilityMeter.setAttribute("aria-valuenow", stabilityValue);
+  }
+  const stabilityText = isEngineRoomLevel()
+    ? `${stability}% average stability; primary ${Math.round(primaryStability)}%, auxiliary ${Math.round(auxiliaryStability)}%`
+    : `${stability}% platform stability`;
+  if (hudStabilityMeter.getAttribute("aria-valuetext") !== stabilityText) {
+    hudStabilityMeter.setAttribute("aria-valuetext", stabilityText);
+  }
+  const stabilityWidth = `${stability}%`;
+  if (hudStabilityFill.style.width !== stabilityWidth) hudStabilityFill.style.width = stabilityWidth;
+  const showAuxiliaryStatus = !isEngineRoomLevel();
+  if (hudAuxiliaryStatus.hidden !== showAuxiliaryStatus) hudAuxiliaryStatus.hidden = showAuxiliaryStatus;
   if (isEngineRoomLevel()) {
-    hudAuxiliaryStatus.textContent = `AUX ${auxiliaryPlatform.status.toUpperCase()}`;
+    setHudText(hudAuxiliaryStatus, `AUX ${auxiliaryPlatform.status.toUpperCase()}`);
   }
 
   if (isTutorialLevel()) {
-    objectiveHudText.textContent = [
+    setHudText(objectiveHudText, [
       "Begin the lesson and observe the ballast",
       "Observe the cannonball ballast drift",
       "Center the cannonball ballast",
       "Align the gyroscope and hold STABLE for 3s",
       "Lesson complete · platform stabilized",
-    ][tutorialStep];
-    hudGyroscopeStatus.textContent = tutorialStep === 4 || isTutorialGyroscopeAligned()
+    ][tutorialStep]);
+    setHudText(hudGyroscopeStatus, tutorialStep === 4 || isTutorialGyroscopeAligned()
       ? "ALIGNED"
       : tutorialStep === 3 && tutorialCountered
         ? "ALIGNING"
         : tutorialStep === 3
           ? "COUNTER-TURN"
-          : "WAITING";
+          : "WAITING");
   } else {
     const alignedGears = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
     if (isEngineRoomLevel()) {
       const primaryCentered = cannonBallast.laneIndex === 1 && !cannonBallast.isMoving;
       const auxiliaryCentered = auxiliaryBallast.laneIndex === 1 && !auxiliaryBallast.isMoving;
-      objectiveHudText.textContent = engineRoomComplete
+      setHudText(objectiveHudText, engineRoomComplete
         ? "Engine stabilized · both platforms secured"
         : alignedGears < puzzleGears.length
           ? `Align all four gear markers · ${alignedGears}/4`
           : !primaryCentered || !auxiliaryCentered
             ? "Center both ballast weights"
-            : "Hold both platforms STABLE for 1.5s";
+            : "Hold both platforms STABLE for 1.5s");
     } else {
-      objectiveHudText.textContent = puzzleSolved
+      setHudText(objectiveHudText, puzzleSolved
         ? "All four gear markers aligned"
-        : `Align all four gear markers · ${alignedGears}/4`;
+        : `Align all four gear markers · ${alignedGears}/4`);
     }
-    hudGyroscopeStatus.textContent = puzzleSolved
+    setHudText(hudGyroscopeStatus, puzzleSolved
       ? "ALIGNED"
-      : `${alignedGears}/4 MARKERS`;
+      : `${alignedGears}/4 MARKERS`);
   }
 
   const shortBallastPosition = (ballast) => {
@@ -1467,20 +1476,30 @@ function updateHud(delta = 0) {
     return `${ballast.isMoving ? "→" : ""}${position}`;
   };
   if (isEngineRoomLevel()) {
-    hudBallastStatus.textContent = `P ${shortBallastPosition(cannonBallast)} · A ${shortBallastPosition(auxiliaryBallast)}`;
-    hudBallastStatus.title = `Primary: ${cannonBallast.isMoving ? "moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}; auxiliary: ${auxiliaryBallast.isMoving ? "moving to " : ""}${auxiliaryBallast.labels[auxiliaryBallast.laneIndex]}`;
+    setHudText(hudBallastStatus, `P ${shortBallastPosition(cannonBallast)} · A ${shortBallastPosition(auxiliaryBallast)}`);
+    const ballastTitle = `Primary: ${cannonBallast.isMoving ? "moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}; auxiliary: ${auxiliaryBallast.isMoving ? "moving to " : ""}${auxiliaryBallast.labels[auxiliaryBallast.laneIndex]}`;
+    if (hudBallastStatus.title !== ballastTitle) hudBallastStatus.title = ballastTitle;
   } else {
-    hudBallastStatus.textContent = shortBallastPosition(cannonBallast);
-    hudBallastStatus.title = `${cannonBallast.isMoving ? "Moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}`;
+    setHudText(hudBallastStatus, shortBallastPosition(cannonBallast));
+    const ballastTitle = `${cannonBallast.isMoving ? "Moving to " : ""}${cannonBallast.labels[cannonBallast.laneIndex]}`;
+    if (hudBallastStatus.title !== ballastTitle) hudBallastStatus.title = ballastTitle;
   }
 
   const paused = state === "paused";
-  pauseLabel.textContent = paused ? "Resume" : "Pause";
-  pauseIcon.textContent = paused ? "▶" : "Ⅱ";
-  pauseButton.setAttribute("aria-label", paused ? "Resume voyage" : "Pause voyage");
-  pauseButton.setAttribute("aria-pressed", String(paused));
-  pauseButton.disabled = state !== "playing" && !paused;
-  pauseOverlay.hidden = !paused;
+  setHudText(pauseLabel, paused ? "Resume" : "Pause");
+  setHudText(pauseIcon, paused ? "▶" : "Ⅱ");
+  const pauseAriaLabel = paused ? "Resume voyage" : "Pause voyage";
+  if (pauseButton.getAttribute("aria-label") !== pauseAriaLabel) {
+    pauseButton.setAttribute("aria-label", pauseAriaLabel);
+  }
+  const pausePressed = String(paused);
+  if (pauseButton.getAttribute("aria-pressed") !== pausePressed) {
+    pauseButton.setAttribute("aria-pressed", pausePressed);
+  }
+  const pauseDisabled = state !== "playing" && !paused;
+  if (pauseButton.disabled !== pauseDisabled) pauseButton.disabled = pauseDisabled;
+  const overlayHidden = !paused;
+  if (pauseOverlay.hidden !== overlayHidden) pauseOverlay.hidden = overlayHidden;
 }
 
 function drawGimbalRing(ring, index) {
