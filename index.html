@@ -158,6 +158,40 @@
             <button id="mechanism-reset" class="button button-secondary" type="button" title="Return the rings, gears, ballast, and platform to their starting positions.">Reset mechanism</button>
           </div>
         </div>
+        <section id="engine-room-objectives" class="engine-room-objectives" aria-labelledby="engine-room-title" hidden>
+          <div class="engine-room-heading">
+            <div>
+              <p class="section-eyebrow">LEVEL II · ENGINE ROOM</p>
+              <h3 id="engine-room-title">Balance the twin platforms</h3>
+            </div>
+            <strong id="engine-room-progress">GEARS 0 / 4</strong>
+          </div>
+          <div class="engine-objective-grid">
+            <div>
+              <span>GEAR TRAIN</span>
+              <strong id="engine-gear-status">0 / 4 ALIGNED</strong>
+            </div>
+            <div>
+              <span>PRIMARY PLATFORM</span>
+              <strong id="engine-primary-status">STABLE</strong>
+            </div>
+            <div>
+              <span>AUXILIARY PLATFORM</span>
+              <strong id="engine-auxiliary-status">STABLE</strong>
+            </div>
+          </div>
+          <p id="engine-room-instruction" aria-live="polite">
+            Align all four gear markers. Center both ballast weights and keep both platforms stable.
+          </p>
+          <div class="engine-ballast-controls">
+            <span>Auxiliary ballast position</span>
+            <div id="engine-ballast-controls" class="engine-ballast-buttons" role="group" aria-label="Set auxiliary ballast position">
+              <button type="button" data-engine-ballast="0" aria-pressed="false">PORT</button>
+              <button type="button" data-engine-ballast="1" aria-pressed="true">CENTER</button>
+              <button type="button" data-engine-ballast="2" aria-pressed="false">STARBOARD</button>
+            </div>
+          </div>
+        </section>
       </section>
 
       <dialog id="tutorial-completion" class="level-complete-dialog" aria-labelledby="completion-title">
@@ -189,7 +223,7 @@
             </button>
             <button class="level-choice" type="button" data-level="graveyard" aria-pressed="false">
               <span class="level-index">II</span>
-              <span class="level-copy"><strong>Ship Graveyard</strong><small>Rough seas</small></span>
+              <span class="level-copy"><strong>Galleon Engine Room</strong><small>Twin-platform challenge</small></span>
             </button>
             <button class="level-choice" type="button" data-level="abyss" aria-pressed="false">
               <span class="level-index">III</span>

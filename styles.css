@@ -492,6 +492,126 @@ canvas:focus-visible {
   margin-top: 11px;
 }
 
+.engine-room-objectives {
+  margin-top: 15px;
+  padding: 15px 17px;
+  border: 1px solid rgba(201, 164, 92, 0.3);
+  border-radius: 9px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(174, 123, 53, 0.13), transparent 46%),
+    linear-gradient(135deg, rgba(47, 42, 31, 0.72), rgba(13, 30, 34, 0.96));
+}
+
+.engine-room-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.engine-room-heading .section-eyebrow {
+  margin: 0;
+  color: #d3b46e;
+}
+
+.engine-room-heading h3 {
+  margin: 6px 0 0;
+  color: #f0dfb8;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.engine-room-heading > strong {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border: 1px solid rgba(213, 180, 105, 0.3);
+  border-radius: 5px;
+  color: #e7c879;
+  background: rgba(36, 31, 21, 0.45);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.engine-objective-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.engine-objective-grid > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(168, 193, 176, 0.14);
+  border-radius: 6px;
+  background: rgba(3, 16, 22, 0.38);
+}
+
+.engine-objective-grid span,
+.engine-ballast-controls > span {
+  color: #9baea5;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.engine-objective-grid strong {
+  color: #e3c77f;
+  font-size: 10px;
+}
+
+.engine-objective-grid strong.is-stable {
+  color: #9cdbad;
+}
+
+.engine-room-objectives > p {
+  margin: 10px 0 0;
+  color: #bdc9bd;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.engine-ballast-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(168, 193, 176, 0.12);
+}
+
+.engine-ballast-buttons {
+  display: flex;
+  gap: 5px;
+}
+
+.engine-ballast-buttons button {
+  min-height: 31px;
+  padding: 0 9px;
+  border: 1px solid rgba(202, 177, 129, 0.24);
+  border-radius: 5px;
+  color: #c5c6b5;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.engine-ballast-buttons button.is-selected {
+  border-color: rgba(132, 197, 161, 0.55);
+  color: #b7e0bd;
+  background: rgba(52, 112, 82, 0.24);
+}
+
+.engine-ballast-buttons button:focus-visible {
+  outline: 2px solid #f1cf82;
+  outline-offset: 2px;
+}
+
 .tutorial-gyro-readout,
 .tutorial-stability {
   min-width: 0;
@@ -1019,6 +1139,29 @@ canvas:focus-visible {
 
   .tutorial-metrics {
     grid-template-columns: 1fr;
+  }
+
+  .engine-room-objectives {
+    padding: 13px;
+  }
+
+  .engine-objective-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .engine-ballast-controls {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .engine-ballast-buttons {
+    width: 100%;
+  }
+
+  .engine-ballast-buttons button {
+    flex: 1;
+    padding: 0 5px;
   }
 
   .level-complete-card {

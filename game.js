@@ -39,6 +39,13 @@ const closeCreditsButton = document.querySelector("#close-credits");
 const tutorialCompletionDialog = document.querySelector("#tutorial-completion");
 const tutorialRetryButton = document.querySelector("#tutorial-retry");
 const tutorialContinueButton = document.querySelector("#tutorial-continue");
+const engineRoomObjectives = document.querySelector("#engine-room-objectives");
+const engineRoomProgress = document.querySelector("#engine-room-progress");
+const engineGearStatus = document.querySelector("#engine-gear-status");
+const enginePrimaryStatus = document.querySelector("#engine-primary-status");
+const engineAuxiliaryStatus = document.querySelector("#engine-auxiliary-status");
+const engineRoomInstruction = document.querySelector("#engine-room-instruction");
+const engineBallastControls = document.querySelector("#engine-ballast-controls");
 
 const width = canvas.width;
 const height = canvas.height;
@@ -52,9 +59,9 @@ const levels = {
     tutorial: true,
   },
   graveyard: {
-    name: "Ship Graveyard",
-    status: "SHIP GRAVEYARD",
-    intro: "The deck is treacherous. Align all four brass gears.",
+    name: "Galleon Engine Room",
+    status: "GALLEON ENGINE ROOM",
+    intro: "Twin balance platforms and a linked gear train power the drowned engine.",
     movementSpeed: 155,
     water: ["#244a58", "#123444", "#091c2a"],
     tutorial: false,
@@ -169,6 +176,25 @@ const cannonBallast = {
   isMoving: false,
   feedbackTimer: 0,
 };
+const auxiliaryPlatform = {
+  centerX: 710,
+  pivotY: 412,
+  angle: 0,
+  angularVelocity: 0,
+  targetAngle: 0,
+  inertia: 1.35,
+  limit: 25 * Math.PI / 180,
+  status: "stable",
+};
+const auxiliaryBallast = {
+  positions: [-52, 0, 52],
+  labels: ["PORT", "CENTER", "STARBOARD"],
+  laneIndex: 1,
+  position: 0,
+  targetPosition: 0,
+  velocity: 0,
+  isMoving: false,
+};
 const deckObstacles = [
   { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
   { type: "rect", label: "gyroscope base", x: 425, y: 340, width: 110, height: 28 },
@@ -190,12 +216,17 @@ let tutorialCountered = false;
 let tutorialStableTimer = 0;
 let tutorialCounterDirection = -1;
 const tutorialStabilityHoldDuration = 3;
+let engineRoomStableTimer = 0;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
 
 function isTutorialLevel() {
   return levels[selectedLevelId].tutorial;
+}
+
+function isEngineRoomLevel() {
+  return selectedLevelId === "graveyard";
 }
 
 function resetGame() {
@@ -266,6 +297,16 @@ function resetMechanism(announce = true) {
   cannonBallast.velocity = 0;
   cannonBallast.isMoving = false;
   cannonBallast.feedbackTimer = 0;
+  auxiliaryBallast.laneIndex = 1;
+  auxiliaryBallast.position = 0;
+  auxiliaryBallast.targetPosition = 0;
+  auxiliaryBallast.velocity = 0;
+  auxiliaryBallast.isMoving = false;
+  auxiliaryPlatform.angle = 0;
+  auxiliaryPlatform.angularVelocity = 0;
+  auxiliaryPlatform.targetAngle = 0;
+  auxiliaryPlatform.status = "stable";
+  engineRoomStableTimer = 0;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -322,6 +363,7 @@ function resetGearTrain() {
 
 function updateLevelInterface() {
   const isTutorial = isTutorialLevel();
+  const isEngineRoom = isEngineRoomLevel();
   canvas.setAttribute(
     "aria-label",
     isTutorial
@@ -329,24 +371,35 @@ function updateLevelInterface() {
       : "Explore the sunken galleon deck and operate its three-ring ballast gyroscope",
   );
   tutorialGuide.hidden = !isTutorial;
+  engineRoomObjectives.hidden = !isEngineRoom;
   puzzleConsole.classList.toggle("is-tutorial", isTutorial);
+  puzzleConsole.classList.toggle("is-engine-room", isEngineRoom);
   gearControlBank.hidden = isTutorial;
   for (const row of puzzleConsole.querySelectorAll("[data-ring-row]")) {
     row.hidden = isTutorial && Number(row.dataset.ringRow) !== 0;
   }
   mechanismGoal.textContent = isTutorial
     ? "Lesson goal: align the Outer ring, center the ballast, and hold STABLE for 3 seconds."
+    : isEngineRoom
+      ? "Engine goal: align all four gears and stabilize both platforms."
     : "Goal: align all four gear markers at 0°.";
   ringControlsCopy.textContent = isTutorial
     ? "Outer ring only: click/drag or use ↺/↻ below"
+    : isEngineRoom
+      ? "Rings: click/drag or select 1–3 + Q/E"
     : "Rings: click/drag · 1–3 + Q/E";
   goalSummary.textContent = isTutorial
     ? "Align the gyroscope and stabilize the training platform."
+    : isEngineRoom
+      ? "Balance both engine platforms and align the gear train."
     : "Align all four brass gear markers at 0°.";
   goalDetail.textContent = isTutorial
     ? "Center the ballast, align the ring marker, then hold STABLE for 3 seconds."
+    : isEngineRoom
+      ? "Center both ballasts; keep both platform badges STABLE."
     : "Rings drive the linked train; meshed gears reverse.";
   if (isTutorial) renderTutorialGuide();
+  if (isEngineRoom) updateEngineRoomObjectives(0);
 }
 
 function renderTutorialGuide() {
