@@ -18,6 +18,7 @@ const tutorialStabilityFill = document.querySelector("#tutorial-stability-fill")
 const tutorialCountdown = document.querySelector("#tutorial-countdown");
 const mechanismGoal = document.querySelector("#mechanism-goal");
 const ringControlsCopy = document.querySelector("#ring-controls-copy");
+const ballastControlsCopy = document.querySelector("#ballast-controls-copy");
 const goalSummary = document.querySelector("#goal-summary");
 const goalDetail = document.querySelector("#goal-detail");
 const puzzleConsole = document.querySelector(".puzzle-console");
@@ -217,6 +218,7 @@ let tutorialStableTimer = 0;
 let tutorialCounterDirection = -1;
 const tutorialStabilityHoldDuration = 3;
 let engineRoomStableTimer = 0;
+let engineRoomComplete = false;
 let gimbalDrag = null;
 let ballastDrag = null;
 let suppressNextClick = false;
@@ -249,6 +251,10 @@ function startGame() {
   if (isTutorial) {
     puzzleSolved = false;
     setTutorialStep(1);
+  } else if (isEngineRoomLevel()) {
+    statusLabel.textContent = `ENGINE ROOM · ${puzzleGears.filter((gear) => gear.step === gear.targetStep).length}/4 GEARS`;
+    message.textContent = "Align the four gear markers, center both ballast weights, and keep both platforms STABLE.";
+    controlHelp.textContent = "Turn any ring or gear to align the train. Center each platform's ballast; its own stability badge shows when it settles.";
   } else {
     const aligned = updatePuzzleDisplay();
     puzzleSolved = aligned === puzzleGears.length;
@@ -307,6 +313,7 @@ function resetMechanism(announce = true) {
   auxiliaryPlatform.targetAngle = 0;
   auxiliaryPlatform.status = "stable";
   engineRoomStableTimer = 0;
+  engineRoomComplete = false;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -388,6 +395,9 @@ function updateLevelInterface() {
     : isEngineRoom
       ? "Rings: click/drag or select 1–3 + Q/E"
     : "Rings: click/drag · 1–3 + Q/E";
+  ballastControlsCopy.textContent = isEngineRoom
+    ? "Primary: [ / ] · Auxiliary: canvas or buttons"
+    : "Ballast: click/drag · [ / ]";
   goalSummary.textContent = isTutorial
     ? "Align the gyroscope and stabilize the training platform."
     : isEngineRoom
@@ -672,6 +682,27 @@ function getBallastLaneAt(point) {
   return laneIndex;
 }
 
+function getAuxiliaryBallastLaneAt(point) {
+  if (!isEngineRoomLevel()) return -1;
+  const dx = point.x - auxiliaryPlatform.centerX;
+  const dy = point.y - auxiliaryPlatform.pivotY;
+  const cosine = Math.cos(auxiliaryPlatform.angle);
+  const sine = Math.sin(auxiliaryPlatform.angle);
+  const localX = dx * cosine + dy * sine;
+  const localY = -dx * sine + dy * cosine;
+  if (Math.abs(localX) > 82 || localY < -22 || localY > 24) return -1;
+  let laneIndex = 0;
+  for (let lane = 1; lane < auxiliaryBallast.positions.length; lane += 1) {
+    if (
+      Math.abs(localX - auxiliaryBallast.positions[lane])
+      < Math.abs(localX - auxiliaryBallast.positions[laneIndex])
+    ) {
+      laneIndex = lane;
+    }
+  }
+  return laneIndex;
+}
+
 function shiftCannonBallast(laneIndex) {
   if (state === "complete") return;
   if (laneIndex < 0 || laneIndex >= cannonBallast.positions.length) return;
@@ -687,6 +718,15 @@ function shiftCannonBallast(laneIndex) {
   if (isTutorialLevel() && tutorialStep === 1) tutorialShiftStarted = true;
   message.textContent = `Cannonball ballast shifting to ${cannonBallast.labels[laneIndex]}.`;
   controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[laneIndex]}; watch the platform angle and balance indicator.`;
+}
+
+function shiftAuxiliaryBallast(laneIndex) {
+  if (!isEngineRoomLevel() || laneIndex < 0 || laneIndex >= auxiliaryBallast.positions.length) return;
+  auxiliaryBallast.laneIndex = laneIndex;
+  auxiliaryBallast.targetPosition = auxiliaryBallast.positions[laneIndex];
+  auxiliaryBallast.isMoving = true;
+  message.textContent = `Auxiliary ballast shifting to ${auxiliaryBallast.labels[laneIndex]}.`;
+  controlHelp.textContent = `Auxiliary ballast moving to ${auxiliaryBallast.labels[laneIndex]}; watch the auxiliary platform status.`;
 }
 
 function cycleCannonBallast(direction) {
@@ -1013,7 +1053,7 @@ function applyGearTrainDelta(masterDelta) {
   const aligned = updatePuzzleDisplay();
   puzzleSolved = aligned === puzzleGears.length;
   if (puzzleSolved && !wasSolved) {
-    statusLabel.textContent = "GYROSCOPE ALIGNED";
+    statusLabel.textContent = isEngineRoomLevel() ? "ENGINE GEARS ALIGNED" : "GYROSCOPE ALIGNED";
     message.textContent = "All four gear markers align. The gyroscope hums to life!";
   } else if (wasSolved && !puzzleSolved) {
     statusLabel.textContent = `UNDER WAY · ${levels[selectedLevelId].status}`;
@@ -1060,6 +1100,27 @@ function updateCannonBallast(delta) {
   }
 }
 
+function updateAuxiliaryBallast(delta) {
+  if (!isEngineRoomLevel() || !auxiliaryBallast.isMoving) return;
+  const acceleration = (
+    (auxiliaryBallast.targetPosition - auxiliaryBallast.position) * 13
+    - auxiliaryBallast.velocity * 9
+  ) / 1.6;
+  auxiliaryBallast.velocity = Math.max(
+    -120,
+    Math.min(120, auxiliaryBallast.velocity + acceleration * delta),
+  );
+  auxiliaryBallast.position += auxiliaryBallast.velocity * delta;
+  if (
+    Math.abs(auxiliaryBallast.targetPosition - auxiliaryBallast.position) < 0.6
+    && Math.abs(auxiliaryBallast.velocity) < 5
+  ) {
+    auxiliaryBallast.position = auxiliaryBallast.targetPosition;
+    auxiliaryBallast.velocity = 0;
+    auxiliaryBallast.isMoving = false;
+  }
+}
+
 function updateTiltingPlatform(delta) {
   const ringMomentum = gimbalRings.reduce(
     (momentum, ring, index) => (
@@ -1103,6 +1164,91 @@ function updateTiltingPlatform(delta) {
   const absoluteAngle = Math.abs(tiltPlatform.angle);
   const balance = absoluteAngle < 0.08 ? "stable" : absoluteAngle < 0.25 ? "tilted" : "dangerous";
   updatePlatformIndicator(balance);
+  updateAuxiliaryPlatform(delta);
+}
+
+function updateAuxiliaryPlatform(delta) {
+  if (!isEngineRoomLevel()) return;
+  const ringInfluence = gimbalRings[1].angularVelocity * 0.45
+    - gimbalRings[2].angularVelocity * 0.25;
+  auxiliaryPlatform.targetAngle = Math.max(
+    -auxiliaryPlatform.limit,
+    Math.min(
+      auxiliaryPlatform.limit,
+      auxiliaryBallast.position * 0.0032 + ringInfluence * 0.07,
+    ),
+  );
+  const acceleration = (
+    (auxiliaryPlatform.targetAngle - auxiliaryPlatform.angle) * 11
+    - auxiliaryPlatform.angularVelocity * 5.8
+  ) / auxiliaryPlatform.inertia;
+  auxiliaryPlatform.angularVelocity = Math.max(
+    -1.8,
+    Math.min(1.8, auxiliaryPlatform.angularVelocity + acceleration * delta),
+  );
+  const nextAngle = auxiliaryPlatform.angle + auxiliaryPlatform.angularVelocity * delta;
+  if (Math.abs(nextAngle) >= auxiliaryPlatform.limit) {
+    auxiliaryPlatform.angle = Math.sign(nextAngle) * auxiliaryPlatform.limit;
+    if (Math.sign(auxiliaryPlatform.angularVelocity) === Math.sign(nextAngle)) {
+      auxiliaryPlatform.angularVelocity = 0;
+    }
+  } else {
+    auxiliaryPlatform.angle = nextAngle;
+  }
+  const absoluteAngle = Math.abs(auxiliaryPlatform.angle);
+  auxiliaryPlatform.status = absoluteAngle < 0.08
+    ? "stable"
+    : absoluteAngle < 0.25
+      ? "tilted"
+      : "dangerous";
+}
+
+function updateEngineRoomObjectives(delta) {
+  if (!isEngineRoomLevel()) return;
+  const alignedGears = puzzleGears.filter((gear) => gear.step === gear.targetStep).length;
+  const primaryCentered = cannonBallast.laneIndex === 1 && !cannonBallast.isMoving;
+  const auxiliaryCentered = auxiliaryBallast.laneIndex === 1 && !auxiliaryBallast.isMoving;
+  const primaryStable = tiltPlatform.status === "stable" && primaryCentered;
+  const auxiliaryStable = auxiliaryPlatform.status === "stable" && auxiliaryCentered;
+  const readyToHold = alignedGears === puzzleGears.length && primaryStable && auxiliaryStable;
+  engineRoomStableTimer = readyToHold ? engineRoomStableTimer + delta : 0;
+  const wasComplete = engineRoomComplete;
+  engineRoomComplete = engineRoomStableTimer >= 1.5;
+  engineRoomProgress.textContent = engineRoomComplete
+    ? "ENGINE STABLE"
+    : `GEARS ${alignedGears} / ${puzzleGears.length}`;
+  engineGearStatus.textContent = `${alignedGears} / ${puzzleGears.length} ALIGNED`;
+  enginePrimaryStatus.textContent = primaryStable ? "STABLE · CENTERED" : tiltPlatform.status.toUpperCase();
+  engineAuxiliaryStatus.textContent = auxiliaryStable
+    ? "STABLE · CENTERED"
+    : auxiliaryPlatform.status.toUpperCase();
+  enginePrimaryStatus.classList.toggle("is-stable", primaryStable);
+  engineAuxiliaryStatus.classList.toggle("is-stable", auxiliaryStable);
+
+  for (const button of engineBallastControls.querySelectorAll("[data-engine-ballast]")) {
+    const selected = Number(button.dataset.engineBallast) === auxiliaryBallast.laneIndex;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+
+  if (engineRoomComplete) {
+    engineRoomInstruction.textContent = "Engine room stabilized! All four gears align and both centered platforms have held steady.";
+    statusLabel.textContent = "ENGINE ROOM STABLE";
+    if (!wasComplete) message.textContent = "Both platforms are balanced and the linked gear train is aligned. The engine is stable!";
+  } else if (alignedGears < puzzleGears.length) {
+    engineRoomInstruction.textContent = `Align all four gear markers at 0° (${alignedGears} of 4 aligned). Then center both ballast weights.`;
+    statusLabel.textContent = `ENGINE ROOM · ${alignedGears}/4 GEARS`;
+  } else if (!primaryCentered || !auxiliaryCentered) {
+    engineRoomInstruction.textContent = "The gear train is aligned. Center both ballast weights, then let both platforms settle.";
+    statusLabel.textContent = "ENGINE ROOM · CENTER BOTH BALLASTS";
+  } else if (!primaryStable || !auxiliaryStable) {
+    engineRoomInstruction.textContent = "Both weights are centered. Let ring motion settle until both platform badges read STABLE.";
+    statusLabel.textContent = "ENGINE ROOM · SETTLING";
+  } else {
+    const remaining = Math.max(0, 1.5 - engineRoomStableTimer);
+    engineRoomInstruction.textContent = `Both platforms are stable. Hold steady for ${remaining.toFixed(1)} seconds to secure the engine.`;
+    statusLabel.textContent = "ENGINE ROOM · HOLDING STABLE";
+  }
 }
 
 function updatePlatformIndicator(balance) {
@@ -1496,7 +1642,7 @@ function operateGearTrain(gearIndex, direction = 1) {
   rotateGearTrainFromGear(gearIndex, direction);
   const aligned = updatePuzzleDisplay();
   if (puzzleSolved) {
-    statusLabel.textContent = "GYROSCOPE ALIGNED";
+    statusLabel.textContent = isEngineRoomLevel() ? "ENGINE GEARS ALIGNED" : "GYROSCOPE ALIGNED";
     message.textContent = "All four gear markers align. The gyroscope hums to life!";
     controlHelp.textContent = "Solved: all four gear markers are at 0°. Reset to try the mechanism again.";
     return;
@@ -1512,6 +1658,12 @@ function operateGearTrain(gearIndex, direction = 1) {
 }
 
 function handlePuzzleControlClick(event) {
+  const auxiliaryBallastButton = event.target.closest("[data-engine-ballast]");
+  if (auxiliaryBallastButton && engineBallastControls.contains(auxiliaryBallastButton)) {
+    shiftAuxiliaryBallast(Number(auxiliaryBallastButton.dataset.engineBallast));
+    return;
+  }
+
   const ringSelect = event.target.closest("[data-ring-select]");
   if (ringSelect && ringControls.contains(ringSelect)) {
     selectGimbalRing(Number(ringSelect.dataset.ringSelect));
@@ -2024,12 +2176,225 @@ function drawPlayer(time) {
   context.restore();
 }
 
+function drawEngineRoomDecorations(time) {
+  context.save();
+  const wall = context.createLinearGradient(130, 45, 130, 330);
+  wall.addColorStop(0, "rgba(12, 31, 34, 0.9)");
+  wall.addColorStop(1, "rgba(17, 35, 33, 0.55)");
+  context.fillStyle = wall;
+  context.fillRect(135, 47, 690, 279);
+  context.strokeStyle = "rgba(196, 146, 77, 0.52)";
+  context.lineWidth = 5;
+  context.strokeRect(140, 52, 680, 268);
+
+  context.strokeStyle = "#374842";
+  context.lineWidth = 14;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(170, 86);
+  context.lineTo(790, 86);
+  context.moveTo(190, 96);
+  context.lineTo(190, 129);
+  context.moveTo(770, 96);
+  context.lineTo(770, 129);
+  context.stroke();
+  context.strokeStyle = "#c19a5c";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(170, 84);
+  context.lineTo(790, 84);
+  context.moveTo(190, 94);
+  context.lineTo(190, 129);
+  context.moveTo(770, 94);
+  context.lineTo(770, 129);
+  context.stroke();
+
+  for (const tank of [{ x: 205, y: 203 }, { x: 790, y: 198 }]) {
+    const metal = context.createLinearGradient(tank.x - 42, 0, tank.x + 42, 0);
+    metal.addColorStop(0, "#354943");
+    metal.addColorStop(0.45, "#9b8659");
+    metal.addColorStop(1, "#263a36");
+    context.fillStyle = "#172b2a";
+    context.strokeStyle = "#221f19";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.roundRect(tank.x - 40, tank.y - 62, 80, 124, 17);
+    context.fill();
+    context.stroke();
+    context.fillStyle = metal;
+    context.beginPath();
+    context.roundRect(tank.x - 33, tank.y - 56, 66, 112, 14);
+    context.fill();
+    context.strokeStyle = "#d1b370";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.ellipse(tank.x, tank.y - 55, 33, 10, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "#2b3935";
+    context.beginPath();
+    context.arc(tank.x, tank.y - 8, 24, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#d8bd79";
+    context.lineWidth = 3;
+    context.stroke();
+    context.strokeStyle = "#f0d483";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(tank.x, tank.y - 8);
+    context.lineTo(tank.x + Math.sin(time * 0.6 + tank.x) * 13, tank.y - 18);
+    context.stroke();
+    context.fillStyle = "#d8bd79";
+    context.beginPath();
+    context.arc(tank.x, tank.y - 8, 3, 0, Math.PI * 2);
+    context.fill();
+    for (const rivetY of [tank.y - 42, tank.y + 38]) {
+      for (const rivetX of [-27, 27]) {
+        context.fillStyle = "#e0c47c";
+        context.beginPath();
+        context.arc(tank.x + rivetX, rivetY, 2.5, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+  }
+
+  context.fillStyle = "rgba(10, 20, 20, 0.75)";
+  context.font = "700 9px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("PRESSURE BOILER", 205, 278);
+  context.fillText("STEAM REGULATOR", 790, 273);
+  context.restore();
+}
+
+function drawAuxiliaryGyroscope() {
+  const centerX = auxiliaryPlatform.centerX;
+  const centerY = 270;
+  drawSmallGyroRing(centerX, centerY, 48, 30, gimbalRings[1].angle, "#d3b86e");
+  drawSmallGyroRing(centerX, centerY, 34, 44, gimbalRings[2].angle, "#83b4a1");
+  context.fillStyle = "#d6bb73";
+  context.strokeStyle = "#293631";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(centerX, centerY, 10, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.fillStyle = "#f0d483";
+  context.font = "700 8px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("AUX GIMBAL · LINKED", centerX, centerY + 64);
+  context.strokeStyle = "#9c8050";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(centerX, centerY + 76);
+  context.lineTo(centerX, auxiliaryPlatform.pivotY - 30);
+  context.stroke();
+}
+
+function drawSmallGyroRing(centerX, centerY, radiusX, radiusY, angle, color) {
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(angle);
+  context.strokeStyle = "#23322f";
+  context.lineWidth = 9;
+  context.beginPath();
+  context.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.strokeStyle = color;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
+function drawAuxiliaryPlatform() {
+  const centerX = auxiliaryPlatform.centerX;
+  const pivotY = auxiliaryPlatform.pivotY;
+  context.save();
+  context.translate(centerX, pivotY);
+  context.rotate(auxiliaryPlatform.angle);
+  context.fillStyle = "rgba(8, 18, 19, 0.55)";
+  context.beginPath();
+  context.ellipse(0, 20, 92, 12, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#303b35";
+  context.strokeStyle = "#211b18";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-86, -13);
+  context.lineTo(86, -13);
+  context.lineTo(76, 17);
+  context.lineTo(-76, 17);
+  context.closePath();
+  context.fill();
+  context.stroke();
+  const wood = context.createLinearGradient(0, -14, 0, 17);
+  wood.addColorStop(0, "#c28b4d");
+  wood.addColorStop(1, "#75492d");
+  context.fillStyle = wood;
+  context.beginPath();
+  context.moveTo(-81, -14);
+  context.lineTo(81, -14);
+  context.lineTo(72, 10);
+  context.lineTo(-72, 10);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#e3bd6c";
+  context.lineWidth = 2;
+  context.stroke();
+  auxiliaryBallast.positions.forEach((position, index) => {
+    context.fillStyle = index === auxiliaryBallast.laneIndex ? "#edcf78" : "#493727";
+    context.strokeStyle = "#2e241d";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(position, 2, 10, 4, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  });
+  const weightX = auxiliaryBallast.position;
+  const metal = context.createRadialGradient(weightX - 4, -11, 1, weightX, -2, 13);
+  metal.addColorStop(0, "#d2d7c6");
+  metal.addColorStop(0.4, "#78847c");
+  metal.addColorStop(1, "#303a38");
+  context.fillStyle = "#222c2a";
+  context.beginPath();
+  context.arc(weightX, -3, 13, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = metal;
+  context.beginPath();
+  context.arc(weightX, -3, 10, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#d8bd79";
+  context.strokeStyle = "#293631";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.roundRect(-13, -9, 26, 13, 5);
+  context.fill();
+  context.stroke();
+  context.fillStyle = "#f0d483";
+  context.beginPath();
+  context.arc(Math.max(-7, Math.min(7, -auxiliaryPlatform.angle / auxiliaryPlatform.limit * 7)), -2.5, 3, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#f0dbab";
+  context.font = "700 8px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("AUXILIARY PLATFORM", 0, 29);
+  context.restore();
+}
+
 function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
   drawSunkenGalleon(seconds);
+  if (isEngineRoomLevel()) {
+    drawEngineRoomDecorations(seconds);
+    puzzleGears.forEach(drawMetalGear);
+  }
   drawUnderwaterLighting(seconds);
   drawGimbalMechanism();
+  if (isEngineRoomLevel()) {
+    drawAuxiliaryGyroscope();
+    drawAuxiliaryPlatform();
+  }
   drawGearConnections();
   if (state === "ready" && !isTutorialLevel()) drawAncientGyroscopes(seconds);
   drawFloatingParticles(seconds);
@@ -2041,8 +2406,10 @@ function gameLoop(time) {
   lastFrame = time;
   updateGimbal(delta);
   updateCannonBallast(delta);
+  updateAuxiliaryBallast(delta);
   updateTiltingPlatform(delta);
   updateTutorial(delta);
+  updateEngineRoomObjectives(delta);
   if (state === "playing") updateGame(delta);
   renderGame(time);
   requestAnimationFrame(gameLoop);
@@ -2061,7 +2428,9 @@ function handleInput(event) {
     } else if (event.currentTarget === canvas) {
       const point = getCanvasPoint(event);
       const ringIndex = getGimbalRingAt(point);
+      const auxiliaryLaneIndex = getAuxiliaryBallastLaneAt(point);
       if (ringIndex >= 0) rotateGimbalRing(ringIndex, Math.PI / 4);
+      else if (auxiliaryLaneIndex >= 0) shiftAuxiliaryBallast(auxiliaryLaneIndex);
       else if (getBallastLaneAt(point) >= 0) shiftCannonBallast(getBallastLaneAt(point));
       else interactWithGear(event);
     }
@@ -2123,12 +2492,27 @@ function handleInput(event) {
       return;
     }
 
+    const auxiliaryLaneIndex = getAuxiliaryBallastLaneAt(point);
+    if (auxiliaryLaneIndex >= 0) {
+      ballastDrag = {
+        startX: point.x,
+        startY: point.y,
+        moved: false,
+        platform: "auxiliary",
+      };
+      canvas.setPointerCapture(event.pointerId);
+      message.textContent = "Drag the auxiliary platform ballast along its rail.";
+      controlHelp.textContent = "Auxiliary ballast selected. Drag between the marked rail positions to rebalance the second platform.";
+      return;
+    }
+
     const laneIndex = getBallastLaneAt(point);
     if (laneIndex >= 0) {
       ballastDrag = {
         startX: point.x,
         startY: point.y,
         moved: false,
+        platform: "primary",
       };
       canvas.setPointerCapture(event.pointerId);
       message.textContent = "Drag the cannonball ballast along the wooden rail.";
@@ -2164,9 +2548,15 @@ function handleInput(event) {
 
     if (ballastDrag) {
       if (Math.hypot(point.x - ballastDrag.startX, point.y - ballastDrag.startY) > 4) {
-        const laneIndex = getBallastLaneAt(point);
-        if (laneIndex >= 0 && laneIndex !== cannonBallast.laneIndex) {
-          shiftCannonBallast(laneIndex);
+        const laneIndex = ballastDrag.platform === "auxiliary"
+          ? getAuxiliaryBallastLaneAt(point)
+          : getBallastLaneAt(point);
+        const currentLane = ballastDrag.platform === "auxiliary"
+          ? auxiliaryBallast.laneIndex
+          : cannonBallast.laneIndex;
+        if (laneIndex >= 0 && laneIndex !== currentLane) {
+          if (ballastDrag.platform === "auxiliary") shiftAuxiliaryBallast(laneIndex);
+          else shiftCannonBallast(laneIndex);
         }
         ballastDrag.moved = true;
       }
@@ -2175,11 +2565,14 @@ function handleInput(event) {
     }
 
     const ringIndex = getGimbalRingAt(point);
+    const auxiliaryLaneIndex = getAuxiliaryBallastLaneAt(point);
     const laneIndex = getBallastLaneAt(point);
     const gearIndex = puzzleGears.findIndex(
       (gear) => Math.hypot(point.x - gear.x, point.y - gear.y) <= gear.radius + 8,
     );
-    canvas.style.cursor = ringIndex >= 0 || laneIndex >= 0 || gearIndex >= 0 ? "grab" : "default";
+    canvas.style.cursor = ringIndex >= 0 || laneIndex >= 0 || auxiliaryLaneIndex >= 0 || gearIndex >= 0
+      ? "grab"
+      : "default";
     if (ringIndex >= 0) {
       const ring = gimbalRings[ringIndex];
       const coupling = ringGearCouplings[ringIndex];
@@ -2194,6 +2587,8 @@ function handleInput(event) {
       );
     } else if (laneIndex >= 0) {
       showMechanismTooltip(point, "Cannonball ballast · click a socket or drag along the rail to shift the platform balance.");
+    } else if (auxiliaryLaneIndex >= 0) {
+      showMechanismTooltip(point, "Auxiliary ballast · click a socket or drag along the rail to balance the second platform.");
     } else if (point.x >= gimbalCenter.x - 125 && point.x <= gimbalCenter.x + 125 && point.y >= 330 && point.y <= 415) {
       showMechanismTooltip(point, "Tilting platform · ring momentum and ballast change its angle. Use the balance badge to monitor stability.");
     } else {
@@ -2206,6 +2601,7 @@ function handleInput(event) {
     const wasGimbalDragged = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
     const wasBallastDragged = event.type === "pointerup" && Boolean(ballastDrag && ballastDrag.moved);
     const draggedRingName = gimbalDrag ? gimbalRings[gimbalDrag.ringIndex].name : "";
+    const draggedBallastPlatform = ballastDrag ? ballastDrag.platform : "";
     suppressNextClick = wasGimbalDragged || wasBallastDragged;
     gimbalDrag = null;
     ballastDrag = null;
@@ -2214,8 +2610,10 @@ function handleInput(event) {
       controlHelp.textContent = `${draggedRingName} ring rotated; its linked gear train is responding.`;
     }
     if (wasBallastDragged) {
-      message.textContent = `Cannonball ballast moving to ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
-      controlHelp.textContent = `Ballast shifting to ${cannonBallast.labels[cannonBallast.laneIndex]}; the platform will rebalance.`;
+      const ballast = draggedBallastPlatform === "auxiliary" ? auxiliaryBallast : cannonBallast;
+      const platformName = ballast === auxiliaryBallast ? "Auxiliary" : "Primary";
+      message.textContent = `${platformName} ballast moving to ${ballast.labels[ballast.laneIndex]}.`;
+      controlHelp.textContent = `${platformName} ballast shifting to ${ballast.labels[ballast.laneIndex]}; its platform will rebalance.`;
     }
     if (!gimbalDrag && !ballastDrag) hideMechanismTooltip();
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -2274,9 +2672,13 @@ function selectLevel(levelId) {
   updateLevelInterface();
   message.textContent = isTutorialLevel()
     ? "Begin the lesson to watch the platform and cannonball ballast respond."
+    : isEngineRoomLevel()
+      ? "Level II: align the gear train and stabilize both engine platforms."
     : `${levels[levelId].intro} Click the platform to shift cannonball ballast.`;
   controlHelp.textContent = isTutorialLevel()
     ? "Begin the lesson to follow the three balance steps. Only the Outer ring is needed here."
+    : isEngineRoomLevel()
+      ? "Use all three rings and the gear controls. Center both ballast weights; each platform has its own stability readout."
     : "Select a ring or gear; the connected gear train follows its ratio and direction.";
   updatePuzzleDisplay();
 }
@@ -2311,6 +2713,7 @@ function initializeGame() {
   mechanismResetButton.addEventListener("click", () => resetMechanism());
   ringControls.addEventListener("click", handlePuzzleControlClick);
   gearControls.addEventListener("click", handlePuzzleControlClick);
+  engineBallastControls.addEventListener("click", handlePuzzleControlClick);
   levelSelector.addEventListener("click", handleInput);
   creditsButton.addEventListener("click", () => creditsDialog.showModal());
   closeCreditsButton.addEventListener("click", () => creditsDialog.close());
