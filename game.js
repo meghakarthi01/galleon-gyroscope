@@ -322,6 +322,12 @@ function resetGearTrain() {
 
 function updateLevelInterface() {
   const isTutorial = isTutorialLevel();
+  canvas.setAttribute(
+    "aria-label",
+    isTutorial
+      ? "Explore the sunken galleon deck and align its single-ring tutorial gyroscope"
+      : "Explore the sunken galleon deck and operate its three-ring ballast gyroscope",
+  );
   tutorialGuide.hidden = !isTutorial;
   puzzleConsole.classList.toggle("is-tutorial", isTutorial);
   gearControlBank.hidden = isTutorial;
