@@ -42,7 +42,7 @@ const levels = {
 const keys = new Set();
 const player = {
   x: width / 2,
-  y: height * 0.72,
+  y: height * 0.8,
   velocityX: 0,
   velocityY: 0,
   facing: -Math.PI / 2,
@@ -115,6 +115,16 @@ const tiltPlatform = {
   status: "stable",
   pivotY: 373,
 };
+const cannonBallast = {
+  positions: [-72, 0, 72],
+  labels: ["PORT", "CENTER", "STARBOARD"],
+  laneIndex: 1,
+  position: 0,
+  targetPosition: 0,
+  velocity: 0,
+  mass: 1.6,
+  isMoving: false,
+};
 const deckObstacles = [
   { type: "rect", label: "treasure chest", x: 129, y: 356, width: 90, height: 74 },
   { type: "rect", label: "gyroscope base", x: 425, y: 340, width: 110, height: 28 },
@@ -129,11 +139,12 @@ let selectedLevelId = "shoals";
 let collisionFeedbackTimer = 0;
 let selectedRingIndex = 0;
 let gimbalDrag = null;
+let ballastDrag = null;
 let suppressNextClick = false;
 
 function resetGame() {
   player.x = width / 2;
-  player.y = height * 0.72;
+  player.y = height * 0.8;
   player.velocityX = 0;
   player.velocityY = 0;
   player.facing = -Math.PI / 2;
@@ -151,7 +162,7 @@ function startGame() {
     : `UNDER WAY · ${levels[selectedLevelId].status}`;
   message.textContent = aligned === puzzleGears.length
     ? "The gyroscope hums to life. The galleon stirs!"
-    : "Move with arrows/WASD. Click or drag a gimbal ring; use 1–3 and Q/E.";
+    : "Move with arrows/WASD. Turn rings with Q/E or shift ballast on the platform.";
   startLabel.textContent = "Exploring...";
   startButton.disabled = true;
   setLevelSelectionDisabled(true);
@@ -169,6 +180,11 @@ function restartGame() {
   });
   gimbalBall.x = gimbalCenter.x;
   gimbalBall.y = gimbalCenter.y;
+  cannonBallast.laneIndex = 1;
+  cannonBallast.position = 0;
+  cannonBallast.targetPosition = 0;
+  cannonBallast.velocity = 0;
+  cannonBallast.isMoving = false;
   tiltPlatform.angle = 0;
   tiltPlatform.angularVelocity = 0;
   tiltPlatform.targetAngle = 0;
@@ -176,6 +192,7 @@ function restartGame() {
   selectedRingIndex = 0;
   gimbalDrag = null;
   suppressNextClick = false;
+  ballastDrag = null;
   updatePuzzleDisplay();
   startButton.disabled = false;
   setLevelSelectionDisabled(false);
@@ -236,7 +253,63 @@ function getDeckCollision(x, y) {
     }
     return Math.hypot(x - obstacle.x, y - obstacle.y) < radius + obstacle.radius;
   });
-  return collision ? collision.label : null;
+  if (collision) return collision.label;
+  const ballastWorld = getBallastWorldPosition();
+  return Math.hypot(x - ballastWorld.x, y - ballastWorld.y) < radius + 16
+    ? "moving cannonball ballast"
+    : null;
+}
+
+function getBallastWorldPosition() {
+  const localX = cannonBallast.position;
+  const localY = -3;
+  const cosine = Math.cos(tiltPlatform.angle);
+  const sine = Math.sin(tiltPlatform.angle);
+  return {
+    x: gimbalCenter.x + localX * cosine - localY * sine,
+    y: tiltPlatform.pivotY + localX * sine + localY * cosine,
+  };
+}
+
+function getPlatformLocalPoint(point) {
+  const dx = point.x - gimbalCenter.x;
+  const dy = point.y - tiltPlatform.pivotY;
+  const cosine = Math.cos(tiltPlatform.angle);
+  const sine = Math.sin(tiltPlatform.angle);
+  return {
+    x: dx * cosine + dy * sine,
+    y: -dx * sine + dy * cosine,
+  };
+}
+
+function getBallastLaneAt(point) {
+  const local = getPlatformLocalPoint(point);
+  if (Math.abs(local.x) > 112 || local.y < -24 || local.y > 22) return -1;
+  let laneIndex = 0;
+  for (let lane = 1; lane < cannonBallast.positions.length; lane += 1) {
+    if (Math.abs(local.x - cannonBallast.positions[lane]) < Math.abs(local.x - cannonBallast.positions[laneIndex])) {
+      laneIndex = lane;
+    }
+  }
+  return laneIndex;
+}
+
+function shiftCannonBallast(laneIndex) {
+  if (laneIndex < 0 || laneIndex >= cannonBallast.positions.length) return;
+  if (laneIndex === cannonBallast.laneIndex && !cannonBallast.isMoving) {
+    message.textContent = `Ballast is already at ${cannonBallast.labels[laneIndex]}.`;
+    return;
+  }
+  cannonBallast.laneIndex = laneIndex;
+  cannonBallast.targetPosition = cannonBallast.positions[laneIndex];
+  cannonBallast.isMoving = true;
+  message.textContent = `Cannonball ballast shifting to ${cannonBallast.labels[laneIndex]}.`;
+}
+
+function cycleCannonBallast(direction) {
+  const laneIndex = (cannonBallast.laneIndex + direction + cannonBallast.positions.length)
+    % cannonBallast.positions.length;
+  shiftCannonBallast(laneIndex);
 }
 
 function drawSea(time) {
@@ -427,6 +500,26 @@ function updateGimbal(delta) {
   gimbalBall.y += (targetY - gimbalBall.y) * ballastResponse;
 }
 
+function updateCannonBallast(delta) {
+  if (!cannonBallast.isMoving) return;
+  const acceleration = (
+    (cannonBallast.targetPosition - cannonBallast.position) * 16
+    - cannonBallast.velocity * 10
+  ) / cannonBallast.mass;
+  cannonBallast.velocity = Math.max(-150, Math.min(150, cannonBallast.velocity + acceleration * delta));
+  cannonBallast.position += cannonBallast.velocity * delta;
+
+  if (
+    Math.abs(cannonBallast.targetPosition - cannonBallast.position) < 0.6
+    && Math.abs(cannonBallast.velocity) < 5
+  ) {
+    cannonBallast.position = cannonBallast.targetPosition;
+    cannonBallast.velocity = 0;
+    cannonBallast.isMoving = false;
+    message.textContent = `Cannonball ballast settled at ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
+  }
+}
+
 function updateTiltingPlatform(delta) {
   const ringMomentum = gimbalRings.reduce(
     (momentum, ring, index) => momentum + ring.angularVelocity * [0.55, 0.3, 0.15][index],
@@ -435,7 +528,10 @@ function updateTiltingPlatform(delta) {
   const ballastOffset = gimbalBall.x - gimbalCenter.x;
   tiltPlatform.targetAngle = Math.max(
     -tiltPlatform.limit,
-    Math.min(tiltPlatform.limit, ballastOffset * 0.024 + ringMomentum * 0.08),
+    Math.min(
+      tiltPlatform.limit,
+      ballastOffset * 0.024 + ringMomentum * 0.08 + cannonBallast.position * 0.0034,
+    ),
   );
 
   const restoringStrength = 12;
@@ -467,10 +563,13 @@ function updateTiltingPlatform(delta) {
 function updatePlatformIndicator(balance) {
   const changed = tiltPlatform.status !== balance;
   tiltPlatform.status = balance;
-  balanceBadge.dataset.balance = balance;
-  platformStatusLabel.textContent = balance.toUpperCase();
+  if (changed) {
+    balanceBadge.dataset.balance = balance;
+    platformStatusLabel.textContent = balance.toUpperCase();
+  }
   const degrees = Math.round(tiltPlatform.angle * 180 / Math.PI);
-  platformAngleLabel.textContent = `${degrees > 0 ? "+" : ""}${degrees}° / ±24°`;
+  const angleLabel = `${degrees > 0 ? "+" : ""}${degrees}° / ±24°`;
+  if (platformAngleLabel.textContent !== angleLabel) platformAngleLabel.textContent = angleLabel;
 
   if (changed) {
     if (balance === "stable") message.textContent = "The wooden platform is stable; the ballast is centered.";
@@ -602,6 +701,15 @@ function drawTiltingPlatform() {
   context.moveTo(81, 3);
   context.lineTo(96, 1);
   context.stroke();
+  cannonBallast.positions.forEach((position, index) => {
+    context.fillStyle = index === cannonBallast.laneIndex ? "#e7c56e" : "#4b3928";
+    context.strokeStyle = "#34251d";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(position, 4, 12, 4, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  });
 
   context.fillStyle = "#273a37";
   context.strokeStyle = "#d5b568";
@@ -620,6 +728,49 @@ function drawTiltingPlatform() {
     context.beginPath();
     context.arc(boltX, -2, 4, 0, Math.PI * 2);
     context.fill();
+  }
+  context.restore();
+}
+
+function drawCannonballBallast() {
+  const centerX = gimbalCenter.x + cannonBallast.position;
+  const centerY = tiltPlatform.pivotY - 3;
+  context.save();
+  context.fillStyle = "#573a25";
+  context.strokeStyle = "#241f1c";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.roundRect(centerX - 23, centerY + 4, 46, 9, 3);
+  context.fill();
+  context.stroke();
+
+  for (const ball of [
+    { offset: -14, radius: 8 },
+    { offset: 0, radius: 10 },
+    { offset: 14, radius: 8 },
+  ]) {
+    const x = centerX + ball.offset;
+    const metal = context.createRadialGradient(
+      x - ball.radius * 0.35,
+      centerY - ball.radius * 0.4,
+      1,
+      x,
+      centerY,
+      ball.radius,
+    );
+    metal.addColorStop(0, "#c8d0bb");
+    metal.addColorStop(0.35, "#727d77");
+    metal.addColorStop(1, "#303a38");
+    context.fillStyle = "#242c2b";
+    context.beginPath();
+    context.arc(x, centerY, ball.radius + 2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = metal;
+    context.beginPath();
+    context.arc(x, centerY, ball.radius, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(235, 239, 218, 0.8)";
+    context.fillRect(x - ball.radius * 0.4, centerY - ball.radius * 0.45, 3, 2);
   }
   context.restore();
 }
@@ -688,6 +839,7 @@ function drawGimbalMechanism() {
   context.font = "600 8px 'DM Sans', sans-serif";
   context.textAlign = "center";
   context.fillText(`${gimbalRings[selectedRingIndex].name.toUpperCase()} RING`, gimbalCenter.x, baseY + 26);
+  drawCannonballBallast();
   context.restore();
 
   gimbalRings.forEach(drawGimbalRing);
@@ -1211,6 +1363,7 @@ function gameLoop(time) {
   const delta = Math.min((time - (lastFrame || time)) / 1000, 0.04);
   lastFrame = time;
   updateGimbal(delta);
+  updateCannonBallast(delta);
   updateTiltingPlatform(delta);
   if (state === "playing") updateGame(delta);
   renderGame(time);
@@ -1230,6 +1383,7 @@ function handleInput(event) {
       const point = getCanvasPoint(event);
       const ringIndex = getGimbalRingAt(point);
       if (ringIndex >= 0) rotateGimbalRing(ringIndex, Math.PI / 4);
+      else if (getBallastLaneAt(point) >= 0) shiftCannonBallast(getBallastLaneAt(point));
       else interactWithGear(event);
     }
     return;
@@ -1238,7 +1392,11 @@ function handleInput(event) {
   if (event.type === "keydown") {
     const key = event.key.toLowerCase();
     const movementKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"];
-    if (movementKeys.includes(key) || key === " " || ["q", "e"].includes(key)) event.preventDefault();
+    if (
+      movementKeys.includes(key)
+      || key === " "
+      || ["q", "e", "[", "]"].includes(key)
+    ) event.preventDefault();
     if (creditsDialog.open) return;
     if (movementKeys.includes(key)) keys.add(key);
     if (key === " " && state !== "playing") startGame();
@@ -1247,6 +1405,7 @@ function handleInput(event) {
       message.textContent = `${gimbalRings[selectedRingIndex].name} ring selected. Press Q or E to turn it.`;
     }
     if (key === "q" || key === "e") rotateGimbalRing(selectedRingIndex, key === "e" ? Math.PI / 4 : -Math.PI / 4);
+    if (key === "[" || key === "]") cycleCannonBallast(key === "]" ? 1 : -1);
     return;
   }
 
@@ -1277,6 +1436,18 @@ function handleInput(event) {
       };
       canvas.setPointerCapture(event.pointerId);
       message.textContent = `Dragging the ${gimbalRings[ringIndex].name.toLowerCase()} ring.`;
+      return;
+    }
+
+    const laneIndex = getBallastLaneAt(point);
+    if (laneIndex >= 0) {
+      ballastDrag = {
+        startX: point.x,
+        startY: point.y,
+        moved: false,
+      };
+      canvas.setPointerCapture(event.pointerId);
+      message.textContent = "Drag the cannonball ballast along the wooden rail.";
     }
     return;
   }
@@ -1305,20 +1476,38 @@ function handleInput(event) {
       return;
     }
 
+    if (ballastDrag) {
+      if (Math.hypot(point.x - ballastDrag.startX, point.y - ballastDrag.startY) > 4) {
+        const laneIndex = getBallastLaneAt(point);
+        if (laneIndex >= 0 && laneIndex !== cannonBallast.laneIndex) {
+          shiftCannonBallast(laneIndex);
+        }
+        ballastDrag.moved = true;
+      }
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+
     const overRing = getGimbalRingAt(point) >= 0;
+    const overBallastRail = getBallastLaneAt(point) >= 0;
     const overGear = puzzleGears.some(
       (gear) => Math.hypot(point.x - gear.x, point.y - gear.y) <= gear.radius + 8,
     );
-    canvas.style.cursor = overRing || overGear ? "grab" : "default";
+    canvas.style.cursor = overRing || overBallastRail || overGear ? "grab" : "default";
     return;
   }
 
   if (event.type === "pointerup" || event.type === "pointercancel") {
-    const wasDragged = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
+    const wasGimbalDragged = event.type === "pointerup" && Boolean(gimbalDrag && gimbalDrag.moved);
+    const wasBallastDragged = event.type === "pointerup" && Boolean(ballastDrag && ballastDrag.moved);
     const draggedRingName = gimbalDrag ? gimbalRings[gimbalDrag.ringIndex].name : "";
-    suppressNextClick = wasDragged;
+    suppressNextClick = wasGimbalDragged || wasBallastDragged;
     gimbalDrag = null;
-    if (wasDragged) message.textContent = `${draggedRingName} ring repositioned.`;
+    ballastDrag = null;
+    if (wasGimbalDragged) message.textContent = `${draggedRingName} ring repositioned.`;
+    if (wasBallastDragged) {
+      message.textContent = `Cannonball ballast moving to ${cannonBallast.labels[cannonBallast.laneIndex]}.`;
+    }
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
 }
@@ -1364,7 +1553,7 @@ function selectLevel(levelId) {
     button.setAttribute("aria-pressed", String(isSelected));
   }
   statusLabel.textContent = levels[levelId].status;
-  message.textContent = `${levels[levelId].intro} Click or drag the gimbal rings.`;
+  message.textContent = `${levels[levelId].intro} Click the platform to shift cannonball ballast.`;
   updatePuzzleDisplay();
 }
 
@@ -1397,6 +1586,7 @@ function initializeGame() {
 
   resetGame();
   selectLevel(selectedLevelId);
+  updatePlatformIndicator("stable");
   renderGame(0);
   requestAnimationFrame(gameLoop);
 }
