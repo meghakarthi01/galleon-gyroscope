@@ -911,11 +911,12 @@ function updateTiltingPlatform(delta) {
     0,
   );
   const ballastOffset = gimbalBall.x - gimbalCenter.x;
+  const ballastTorque = isTutorialLevel() ? 0.0016 : 0.0034;
   tiltPlatform.targetAngle = Math.max(
     -tiltPlatform.limit,
     Math.min(
       tiltPlatform.limit,
-      ballastOffset * 0.024 + ringMomentum * 0.08 + cannonBallast.position * 0.0034,
+      ballastOffset * 0.024 + ringMomentum * 0.08 + cannonBallast.position * ballastTorque,
     ),
   );
 
