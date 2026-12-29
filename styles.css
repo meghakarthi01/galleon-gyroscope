@@ -206,6 +206,165 @@ canvas:focus-visible {
   background: rgba(202, 177, 129, 0.07);
 }
 
+.button-icon {
+  margin-right: 5px;
+  font-size: 15px;
+}
+
+.menu-tools {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 21px;
+}
+
+.level-picker {
+  min-width: 0;
+  flex: 1;
+}
+
+.section-eyebrow {
+  margin: 0 0 9px;
+  color: #b59a68;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.level-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.level-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 57px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid rgba(202, 177, 129, 0.16);
+  border-radius: 8px;
+  color: #c6bda8;
+  background: linear-gradient(145deg, rgba(28, 35, 35, 0.92), rgba(15, 25, 28, 0.92));
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.level-choice:hover {
+  transform: translateY(-2px);
+  border-color: rgba(218, 183, 111, 0.48);
+}
+
+.level-choice:focus-visible,
+.credits-button:focus-visible,
+.credits-dialog .button:focus-visible {
+  outline: 2px solid #f1cf82;
+  outline-offset: 3px;
+}
+
+.level-choice.is-selected {
+  border-color: #c49a50;
+  color: #f0d99f;
+  background: linear-gradient(145deg, rgba(78, 60, 34, 0.78), rgba(24, 35, 33, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(231, 189, 105, 0.16), 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.level-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
+  transform: none;
+}
+
+.level-index {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(217, 180, 104, 0.26);
+  border-radius: 50%;
+  color: #d3ab64;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 12px;
+}
+
+.level-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.level-copy strong {
+  overflow: hidden;
+  color: #e5dbc2;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-choice.is-selected .level-copy strong {
+  color: #f3d995;
+}
+
+.level-copy small {
+  color: #92958b;
+  font-size: 9px;
+}
+
+.credits-button {
+  flex: 0 0 auto;
+}
+
+.credits-dialog {
+  width: min(440px, calc(100% - 32px));
+  padding: 0;
+  overflow: visible;
+  border: 1px solid rgba(215, 176, 97, 0.5);
+  border-radius: 13px;
+  color: #e9dfc7;
+  background: #111d20;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.58);
+}
+
+.credits-dialog::backdrop {
+  background: rgba(3, 10, 15, 0.76);
+  backdrop-filter: blur(5px);
+}
+
+.credits-card {
+  padding: 27px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(190, 143, 65, 0.13), transparent 55%),
+    #111d20;
+  border-radius: inherit;
+}
+
+.credits-card h2 {
+  margin: 0 0 15px;
+  color: #f1d28e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 32px;
+}
+
+.credits-card p:not(.section-eyebrow) {
+  color: #c5c0ae;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.credits-card strong {
+  color: #f0dfb8;
+}
+
+.credits-card .button {
+  margin-top: 10px;
+}
+
 .game-footer {
   display: flex;
   align-items: center;
@@ -320,6 +479,24 @@ canvas:focus-visible {
     width: 100%;
     margin: 0;
     text-align: left;
+  }
+
+  .menu-tools {
+    align-items: stretch;
+    flex-direction: column;
+    margin-top: 17px;
+  }
+
+  .level-options {
+    grid-template-columns: 1fr;
+  }
+
+  .level-choice {
+    min-height: 49px;
+  }
+
+  .credits-button {
+    align-self: flex-start;
   }
 }
 

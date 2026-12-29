@@ -4,17 +4,64 @@ const scoreLabel = document.querySelector("#score");
 const message = document.querySelector("#message");
 const statusLabel = document.querySelector("#game-status");
 const startButton = document.querySelector("#start-button");
+const startLabel = document.querySelector("#start-label");
 const restartButton = document.querySelector("#restart-button");
+const levelSelector = document.querySelector("#level-selector");
+const creditsButton = document.querySelector("#credits-button");
+const creditsDialog = document.querySelector("#credits-dialog");
+const closeCreditsButton = document.querySelector("#close-credits");
 
 const width = canvas.width;
 const height = canvas.height;
+const levels = {
+  shoals: {
+    name: "Sunken Shoals",
+    status: "SUNKEN SHOALS",
+    intro: "A lost galleon waits beneath the waves.",
+    interval: 1.45,
+    minimumInterval: 0.75,
+    minimumSpeed: 82,
+    maximumSpeed: 122,
+    water: ["#1c4f58", "#103a43", "#081f2b"],
+  },
+  graveyard: {
+    name: "Ship Graveyard",
+    status: "SHIP GRAVEYARD",
+    intro: "Wrecks drift close in these rough waters.",
+    interval: 1.12,
+    minimumInterval: 0.58,
+    minimumSpeed: 112,
+    maximumSpeed: 166,
+    water: ["#244a58", "#123444", "#091c2a"],
+  },
+  abyss: {
+    name: "The Drowned Abyss",
+    status: "DROWNED ABYSS",
+    intro: "The deep is hungry. Keep your bearings.",
+    interval: 0.86,
+    minimumInterval: 0.46,
+    minimumSpeed: 145,
+    maximumSpeed: 205,
+    water: ["#343f5c", "#202e49", "#101827"],
+  },
+};
 const keys = new Set();
 const ship = { x: width / 2, y: height * 0.72, angle: -Math.PI / 2 };
+const particles = Array.from({ length: 48 }, (_, index) => ({
+  x: (index * 197 + 31) % width,
+  y: (index * 113 + 47) % height,
+  speed: 5 + (index % 7) * 2.4,
+  drift: 5 + (index % 5) * 2,
+  size: 2 + (index % 3),
+  phase: index * 1.37,
+  bubble: index % 6 === 0,
+}));
 let obstacles = [];
 let state = "ready";
 let distance = 0;
 let lastFrame = 0;
 let spawnTimer = 0;
+let selectedLevelId = "shoals";
 
 function resetGame() {
   ship.x = width / 2;
@@ -29,10 +76,11 @@ function resetGame() {
 function startGame() {
   resetGame();
   state = "playing";
-  statusLabel.textContent = "UNDER WAY";
+  statusLabel.textContent = `UNDER WAY · ${levels[selectedLevelId].status}`;
   message.textContent = "Keep a steady hand, captain.";
-  startButton.textContent = "Sailing...";
+  startLabel.textContent = "Sailing...";
   startButton.disabled = true;
+  setLevelSelectionDisabled(true);
   canvas.focus();
 }
 
@@ -40,17 +88,19 @@ function endGame() {
   state = "over";
   statusLabel.textContent = "RUN AGROUND";
   message.textContent = `Your voyage covered ${String(Math.floor(distance)).padStart(4, "0")} leagues.`;
-  startButton.textContent = "Sail again";
+  startLabel.textContent = "Sail again";
   startButton.disabled = false;
+  setLevelSelectionDisabled(false);
 }
 
 function spawnObstacle() {
   const radius = 13 + Math.random() * 16;
+  const level = levels[selectedLevelId];
   obstacles.push({
     x: 70 + Math.random() * (width - 140),
     y: -radius - 10,
     radius,
-    speed: 105 + Math.random() * 55,
+    speed: level.minimumSpeed + Math.random() * (level.maximumSpeed - level.minimumSpeed),
     rotation: Math.random() * Math.PI,
   });
 }
@@ -69,7 +119,8 @@ function updateGame(delta) {
   scoreLabel.textContent = String(Math.floor(distance)).padStart(4, "0");
 
   spawnTimer += delta;
-  if (spawnTimer > Math.max(0.52, 1.2 - distance / 700)) {
+  const level = levels[selectedLevelId];
+  if (spawnTimer > Math.max(level.minimumInterval, level.interval - distance / 900)) {
     spawnObstacle();
     spawnTimer = 0;
   }
@@ -84,10 +135,11 @@ function updateGame(delta) {
 }
 
 function drawSea(time) {
+  const water = levels[selectedLevelId].water;
   const gradient = context.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, "#1c4f58");
-  gradient.addColorStop(0.48, "#103a43");
-  gradient.addColorStop(1, "#081f2b");
+  gradient.addColorStop(0, water[0]);
+  gradient.addColorStop(0.48, water[1]);
+  gradient.addColorStop(1, water[2]);
   context.fillStyle = gradient;
   context.fillRect(0, 0, width, height);
 
@@ -112,6 +164,84 @@ function drawSea(time) {
   glow.addColorStop(1, "rgba(240, 197, 117, 0)");
   context.fillStyle = glow;
   context.fillRect(0, 0, width, height);
+}
+
+function drawFloatingParticles(time) {
+  context.save();
+  for (const particle of particles) {
+    const y = (particle.y - time * particle.speed + height) % height;
+    const x = particle.x + Math.sin(time * 0.32 + particle.phase) * particle.drift;
+    const opacity = 0.35 + (Math.sin(time + particle.phase) + 1) * 0.2;
+    context.globalAlpha = opacity;
+    context.fillStyle = particle.bubble ? "#b5dacf" : "#e6c77e";
+    if (particle.bubble) {
+      context.strokeStyle = context.fillStyle;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(x, y, particle.size + 1, 0, Math.PI * 2);
+      context.stroke();
+    } else {
+      context.fillRect(Math.round(x), Math.round(y), particle.size, particle.size);
+    }
+  }
+  context.restore();
+}
+
+function drawGyroscopeDecoration(x, y, scale, time, direction) {
+  context.save();
+  context.translate(x, y);
+  context.globalAlpha = 0.82;
+  context.strokeStyle = "#b8914f";
+  context.fillStyle = "#283b39";
+  context.lineWidth = 4;
+  context.shadowColor = "rgba(231, 188, 104, 0.23)";
+  context.shadowBlur = 12;
+
+  context.save();
+  context.rotate(time * 0.22 * direction);
+  context.beginPath();
+  context.ellipse(0, 0, scale, scale * 0.46, 0, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.restore();
+
+  context.save();
+  context.rotate(-time * 0.34 * direction);
+  context.beginPath();
+  context.ellipse(0, 0, scale * 0.72, scale, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+
+  context.save();
+  context.rotate(time * 0.48 * direction);
+  context.beginPath();
+  context.ellipse(0, 0, scale * 0.48, scale * 0.81, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+
+  context.shadowBlur = 0;
+  context.fillStyle = "#e3bb68";
+  context.strokeStyle = "#593e26";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(0, 0, scale * 0.17, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  for (let tooth = 0; tooth < 8; tooth += 1) {
+    const angle = (tooth / 8) * Math.PI * 2;
+    const inner = scale * 0.25;
+    const outer = scale * 0.34;
+    context.beginPath();
+    context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawAncientGyroscopes(time) {
+  drawGyroscopeDecoration(126, 274, 47, time, 1);
+  drawGyroscopeDecoration(width - 126, 274, 47, time, -1);
 }
 
 function drawSunkenGalleon(time) {
@@ -334,7 +464,11 @@ function drawOverlay(title, subtitle) {
 function renderGame(time) {
   const seconds = time / 1000;
   drawSea(seconds);
-  if (state !== "playing") drawSunkenGalleon(seconds);
+  if (state !== "playing") {
+    drawSunkenGalleon(seconds);
+    if (state === "ready") drawAncientGyroscopes(seconds);
+  }
+  drawFloatingParticles(seconds);
   obstacles.forEach(drawObstacle);
   drawShip();
 
@@ -354,6 +488,12 @@ function gameLoop(time) {
 }
 
 function handleInput(event) {
+  if (event.type === "click") {
+    const levelButton = event.target.closest("[data-level]");
+    if (levelButton && levelSelector.contains(levelButton)) selectLevel(levelButton.dataset.level);
+    return;
+  }
+
   if (event.type === "keydown") {
     const key = event.key.toLowerCase();
     if (["arrowleft", "arrowright", "arrowup", " "].includes(key)) event.preventDefault();
@@ -381,9 +521,30 @@ function handleInput(event) {
   }
 }
 
+function selectLevel(levelId) {
+  if (!levels[levelId] || state === "playing") return;
+  selectedLevelId = levelId;
+  for (const button of levelSelector.querySelectorAll("[data-level]")) {
+    const isSelected = button.dataset.level === levelId;
+    button.classList.toggle("is-selected", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  }
+  statusLabel.textContent = levels[levelId].status;
+  message.textContent = levels[levelId].intro;
+}
+
+function setLevelSelectionDisabled(disabled) {
+  for (const button of levelSelector.querySelectorAll("[data-level]")) {
+    button.disabled = disabled;
+  }
+}
+
 function initializeGame() {
   startButton.addEventListener("click", startGame);
   restartButton.addEventListener("click", startGame);
+  levelSelector.addEventListener("click", handleInput);
+  creditsButton.addEventListener("click", () => creditsDialog.showModal());
+  closeCreditsButton.addEventListener("click", () => creditsDialog.close());
   window.addEventListener("keydown", handleInput);
   window.addEventListener("keyup", handleInput);
   window.addEventListener("blur", handleInput);
@@ -392,6 +553,7 @@ function initializeGame() {
   canvas.addEventListener("pointercancel", handleInput);
 
   resetGame();
+  selectLevel(selectedLevelId);
   renderGame(0);
   requestAnimationFrame(gameLoop);
 }

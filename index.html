@@ -48,13 +48,37 @@
           </p>
           <div class="button-row">
             <button id="start-button" class="button button-primary" type="button">
-              <span aria-hidden="true">⚓</span> Begin voyage
+              <span class="button-icon" aria-hidden="true">⚓</span>
+              <span id="start-label">Begin voyage</span>
             </button>
             <button id="restart-button" class="button button-secondary" type="button">
               <span aria-hidden="true">↻</span> Restart
             </button>
           </div>
         </div>
+      </section>
+
+      <section class="menu-tools" aria-label="Voyage options">
+        <div class="level-picker">
+          <p class="section-eyebrow">CHART YOUR COURSE</p>
+          <div id="level-selector" class="level-options" role="group" aria-label="Select a level">
+            <button class="level-choice is-selected" type="button" data-level="shoals" aria-pressed="true">
+              <span class="level-index">I</span>
+              <span class="level-copy"><strong>Sunken Shoals</strong><small>Calm waters</small></span>
+            </button>
+            <button class="level-choice" type="button" data-level="graveyard" aria-pressed="false">
+              <span class="level-index">II</span>
+              <span class="level-copy"><strong>Ship Graveyard</strong><small>Rough seas</small></span>
+            </button>
+            <button class="level-choice" type="button" data-level="abyss" aria-pressed="false">
+              <span class="level-index">III</span>
+              <span class="level-copy"><strong>The Drowned Abyss</strong><small>Deadly depths</small></span>
+            </button>
+          </div>
+        </div>
+        <button id="credits-button" class="button button-secondary credits-button" type="button">
+          <span aria-hidden="true">✦</span> Credits
+        </button>
       </section>
 
       <footer class="game-footer">
@@ -69,5 +93,15 @@
         <p class="goal-copy">Dodge the rocks.<br /><span>See how far you can sail.</span></p>
       </footer>
     </main>
+
+    <dialog id="credits-dialog" class="credits-dialog" aria-labelledby="credits-title">
+      <div class="credits-card">
+        <p class="section-eyebrow">A NOTE FROM THE CAPTAIN</p>
+        <h2 id="credits-title">The crew</h2>
+        <p><strong>Galleon Gyroscope</strong> is a tiny voyage made with HTML, CSS, and JavaScript.</p>
+        <p>All shipwrecks, sea, and mechanical ornaments are drawn on the canvas.</p>
+        <button id="close-credits" class="button button-primary" type="button">Back to the sea</button>
+      </div>
+    </dialog>
   </body>
 </html>
